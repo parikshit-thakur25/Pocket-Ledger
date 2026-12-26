@@ -2,6 +2,12 @@
 
 **Make your pocket money last.**
 
+[**Live App → pocketledger.parikshit07.tech**](https://pocketledger.parikshit07.tech/)
+
+<p align="center">
+  <img src="docs/pocketledger-preview.png" alt="PocketLedger — Make your pocket money last" width="100%" />
+</p>
+
 PocketLedger is a simple, focused student allowance management web application for Indian college students living away from home. A student records three things: money received, when money is next expected, and the total spent each day. The app computes the remaining balance, a suggested daily budget, and historical trends.
 
 ## Problem Statement
