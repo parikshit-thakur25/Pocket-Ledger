@@ -1,0 +1,78 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  name         String
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  sessions Session[]
+  cycles   Cycle[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("sessions")
+}
+
+model Cycle {
+  id                  String    @id @default(uuid())
+  userId              String    @map("user_id")
+  startDate           DateTime  @map("start_date") @db.Date
+  nextExpectedDate    DateTime  @map("next_expected_date") @db.Date
+  carriedForwardPaise Int       @default(0) @map("carried_forward_paise")
+  endDate             DateTime? @map("end_date") @db.Date
+  createdAt           DateTime  @default(now()) @map("created_at")
+
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  receipts      MoneyReceipt[]
+  dailySpending DailySpending[]
+
+  @@index([userId, startDate])
+  @@map("cycles")
+}
+
+model MoneyReceipt {
+  id           String   @id @default(uuid())
+  cycleId      String   @map("cycle_id")
+  amountPaise  Int      @map("amount_paise")
+  receivedDate DateTime @map("received_date") @db.Date
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  cycle Cycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+
+  @@index([cycleId, receivedDate])
+  @@map("money_receipts")
+}
+
+model DailySpending {
+  id           String   @id @default(uuid())
+  cycleId      String   @map("cycle_id")
+  spendingDate DateTime @map("spending_date") @db.Date
+  amountPaise  Int      @map("amount_paise")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  cycle Cycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+
+  @@unique([cycleId, spendingDate])
+  @@map("daily_spending")
+}

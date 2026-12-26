@@ -1,0 +1,68 @@
+/* hallmark: app-screen, pocketledger, student allowance ledger */
+/* critique: calm single-page allowance ledger inspired by ezbookkeeping overview craft, tabular INR figures, layered graphite/light surfaces, zero clutter */
+
+:root {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Dark theme — crisp layered graphite (Global Frontend Design Toolkit) */
+  --surface-base: #09090b;
+  --surface-card: #111114;
+  --surface-subtle: #18181c;
+  --surface-hover: #222227;
+
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #7e7e88;
+
+  --border-default: rgba(255, 255, 255, 0.08);
+  --border-hover: rgba(255, 255, 255, 0.16);
+
+  --accent-primary: #3b82f6;
+  --accent-primary-hover: #2563eb;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+
+  --status-success: #22c55e;
+  --status-success-soft: rgba(34, 197, 94, 0.12);
+  --status-warning: #f59e0b;
+  --status-warning-soft: rgba(245, 158, 11, 0.12);
+  --status-danger: #ef4444;
+  --status-danger-soft: rgba(239, 68, 68, 0.12);
+
+  --chart-bar: #3b82f6;
+  --chart-avg-line: rgba(161, 161, 170, 0.55);
+  --zero-marker: #a1a1aa;
+  --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-dialog: 0 20px 44px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme='light'] {
+  --surface-base: #f4f5f7;
+  --surface-card: #ffffff;
+  --surface-subtle: #eff1f4;
+  --surface-hover: #e5e7ec;
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --border-default: rgba(15, 23, 42, 0.08);
+  --border-hover: rgba(15, 23, 42, 0.16);
+
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.09);
+
+  --status-success: #15803d;
+  --status-success-soft: rgba(21, 128, 61, 0.1);
+  --status-warning: #b45309;
+  --status-warning-soft: rgba(180, 83, 9, 0.1);
+  --status-danger: #b91c1c;
+  --status-danger-soft: rgba(185, 28, 28, 0.1);
+
+  --chart-bar: #2563eb;
+  --chart-avg-line: rgba(100, 116, 139, 0.55);
+  --zero-marker: #64748b;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+  --shadow-dialog: 0 20px 44px rgba(15, 23, 42, 0.14);
+}
