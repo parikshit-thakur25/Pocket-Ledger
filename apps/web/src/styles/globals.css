@@ -24,6 +24,20 @@
     outline-offset: 2px;
   }
 
+  :root {
+    color-scheme: dark;
+  }
+
+  [data-theme='light'] {
+    color-scheme: light;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
   input:-webkit-autofill,
   input:-webkit-autofill:hover,
   input:-webkit-autofill:focus,
@@ -39,10 +53,62 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* prepgap-style wide Archivo variable display scale */
+.pl-statement {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-stretch: 125%;
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+}
+
+.pl-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-stretch: 118%;
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+}
+
+.pl-figure {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-stretch: 125%;
+  line-height: 0.85;
+  letter-spacing: -0.04em;
+}
+
 .pl-card {
   background-color: var(--surface-card);
   border: 1px solid var(--border-default);
   box-shadow: var(--shadow-card);
+}
+
+/* Single inverted focal card inspired by prepgap's "Instrument" plate */
+.pl-plate {
+  background-color: var(--plate-bg);
+  color: var(--plate-fg);
+  border: 1px solid var(--plate-line);
+  box-shadow: var(--shadow-plate);
+}
+
+.pl-plate-btn-primary {
+  background-color: var(--plate-btn-bg);
+  color: var(--plate-btn-fg);
+}
+
+.pl-plate-btn-primary:hover {
+  background-color: var(--plate-btn-hover);
+}
+
+.pl-plate-btn-secondary {
+  background-color: var(--plate-btn-sec-bg);
+  color: var(--plate-fg);
+  border: 1px solid var(--plate-line);
+}
+
+.pl-plate-btn-secondary:hover {
+  background-color: var(--plate-btn-sec-hover);
 }
 
 .pl-hero-grid {
@@ -50,10 +116,171 @@
   background-size: 24px 24px;
 }
 
+/* Soft radial edge feather so the 3D studio renders melt invisibly into the page background */
+.pl-hero-blend {
+  -webkit-mask-image: radial-gradient(ellipse 88% 84% at 50% 50%, #000 54%, transparent 100%);
+  mask-image: radial-gradient(ellipse 88% 84% at 50% 50%, #000 54%, transparent 100%);
+}
+
 .pl-transition {
   transition-property: color, background-color, border-color, opacity, transform;
   transition-duration: 160ms;
   transition-timing-function: var(--ease-smooth);
+}
+
+.pl-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition-property: opacity, transform;
+  transition-duration: 520ms;
+  transition-timing-function: var(--ease-smooth);
+}
+
+.pl-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Pure CSS 3D isometric allowance slab (scroll-flattens toward top-down where supported) */
+.pl-scene {
+  position: relative;
+  height: 360px;
+  perspective: 1600px;
+  perspective-origin: 50% 24%;
+}
+
+.pl-rig {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 440px;
+  height: 296px;
+  margin: -148px 0 0 -220px;
+  transform-style: preserve-3d;
+  transform: scale(0.9) rotateX(46deg) rotateZ(-22deg) translateY(-10px);
+}
+
+.pl-slab-floor {
+  position: absolute;
+  inset: -28px;
+  border-radius: 28px;
+  background: radial-gradient(closest-side, var(--slab-shadow), transparent);
+  transform: translateZ(-56px);
+  opacity: 0.72;
+}
+
+.pl-slab {
+  position: absolute;
+  inset: 0;
+  padding: 22px;
+  border-radius: 16px;
+  transform-style: preserve-3d;
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-hover);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.pl-slab-edge-f {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 100%;
+  height: 14px;
+  transform-origin: top;
+  transform: rotateX(-90deg);
+  background-color: var(--slab-edge-1);
+}
+
+.pl-slab-edge-s {
+  position: absolute;
+  top: 16px;
+  bottom: 16px;
+  left: 100%;
+  width: 14px;
+  transform-origin: left;
+  transform: rotateY(90deg);
+  background-color: var(--slab-edge-2);
+}
+
+.pl-tile-raised {
+  position: relative;
+  transform-style: preserve-3d;
+  transform: translateZ(10px);
+  background-color: var(--text-primary);
+  border-radius: 4px;
+}
+
+.pl-tile-raised::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 10px;
+  transform-origin: top;
+  transform: rotateX(-90deg);
+  background-color: var(--slab-face-1);
+}
+
+.pl-tile-raised::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: 10px;
+  transform-origin: left;
+  transform: rotateY(90deg);
+  background-color: var(--slab-face-2);
+}
+
+.pl-tile-accent {
+  background-color: var(--accent-primary);
+}
+
+.pl-tile-empty {
+  border-radius: 4px;
+  background-color: var(--surface-base);
+  box-shadow: inset 0 0 0 1.5px var(--border-hover);
+}
+
+@keyframes pl-slab-flatten {
+  from {
+    transform: scale(0.9) rotateX(46deg) rotateZ(-22deg) translateY(-10px);
+  }
+  to {
+    transform: scale(0.86) rotateX(0deg) rotateZ(0deg) translateY(0px);
+  }
+}
+
+@keyframes pl-floor-fade {
+  to {
+    opacity: 0.28;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .pl-rig {
+    animation: pl-slab-flatten linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 28vh;
+  }
+  .pl-slab-floor {
+    animation: pl-floor-fade linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 28vh;
+  }
+}
+
+@media (max-width: 640px) {
+  .pl-scene {
+    height: 270px;
+  }
+  .pl-rig {
+    transform: scale(0.68) rotateX(42deg) rotateZ(-18deg) translateY(-6px);
+  }
 }
 
 /* Circular reveal theme switch via View Transitions API */
@@ -79,5 +306,12 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .pl-rig {
+    animation: none !important;
+  }
+  .pl-reveal {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }

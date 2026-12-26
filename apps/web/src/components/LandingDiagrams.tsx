@@ -1,321 +1,389 @@
-import { ArrowDown, ArrowRight, Calendar, Check, Divide, Minus, TrendingDown } from 'lucide-react';
-import { formatPaiseToINR } from '@/lib/money';
+import { Check } from 'lucide-react';
+import { formatDateDayMonth, formatDateShort, formatPaiseToINR } from '@/lib/money';
+import type { getSampleCycle } from '@/lib/sampleCycle';
 
-const HERO_BARS = [
-  { day: 'M', pct: 58, zero: false },
-  { day: 'T', pct: 42, zero: false },
-  { day: 'W', pct: 0, zero: true },
-  { day: 'T', pct: 86, zero: false },
-  { day: 'F', pct: 52, zero: false },
-  { day: 'S', pct: 74, zero: false },
-  { day: 'S', pct: 48, zero: false },
+type SampleCycle = ReturnType<typeof getSampleCycle>;
+
+const ISO_DAYS: { day: number; height: number; kind: 'spent' | 'zero' | 'gap' | 'today' }[] = [
+  { day: 1, height: 68, kind: 'spent' }, // ₹240
+  { day: 2, height: 50, kind: 'spent' }, // ₹180
+  { day: 3, height: 0, kind: 'zero' },   // ₹0
+  { day: 4, height: 92, kind: 'spent' }, // ₹320
+  { day: 5, height: 0, kind: 'gap' },    // unrecorded
+  { day: 6, height: 60, kind: 'spent' }, // ₹210
+  { day: 7, height: 84, kind: 'spent' }, // ₹290
+  { day: 8, height: 42, kind: 'spent' }, // ₹150
+  { day: 9, height: 60, kind: 'spent' }, // ₹210
+  { day: 10, height: 56, kind: 'today' }, // ₹200 (today)
 ];
 
-export function HeroLedgerVisual() {
+const ISO_COLS = 5;
+
+function isoPoint(col: number, row: number, z = 0) {
+  const originX = 280;
+  const originY = 175;
+  const tileW = 48;
+  const tileH = 26;
+  const x = originX + (col - row) * (tileW / 2);
+  const y = originY + (col + row) * (tileH / 2) - z;
+  return [x, y] as const;
+}
+
+function pts(coords: ReadonlyArray<readonly [number, number]>) {
+  return coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+}
+
+function diffDaysISO(startISO: string, endISO: string): number {
+  const [sy, sm, sd] = startISO.split('-').map(Number);
+  const [ey, em, ed] = endISO.split('-').map(Number);
+  const s = Date.UTC(sy, sm - 1, sd);
+  const e = Date.UTC(ey, em - 1, ed);
+  return Math.round((e - s) / 86_400_000);
+}
+
+function IsoColumn({
+  col,
+  row,
+  height,
+  kind,
+}: {
+  col: number;
+  row: number;
+  height: number;
+  kind: 'spent' | 'zero' | 'gap' | 'today' | 'future';
+}) {
+  const pad = 0.14;
+  const c0 = col + pad;
+  const c1 = col + 1 - pad;
+  const r0 = row + pad;
+  const r1 = row + 1 - pad;
+
+  const basePts = [
+    isoPoint(c0, r0, 0),
+    isoPoint(c1, r0, 0),
+    isoPoint(c1, r1, 0),
+    isoPoint(c0, r1, 0),
+  ];
+
+  if (kind === 'future' || kind === 'gap') {
+    return (
+      <polygon
+        points={pts(basePts)}
+        fill="transparent"
+        stroke="var(--border-hover)"
+        strokeWidth="1.4"
+        strokeDasharray={kind === 'gap' ? '3 3' : undefined}
+        opacity={kind === 'future' ? 0.75 : 1}
+      />
+    );
+  }
+
+  if (kind === 'zero') {
+    const [cx, cy] = isoPoint(col + 0.5, row + 0.5, 0);
+    return (
+      <g>
+        <polygon
+          points={pts(basePts)}
+          fill="var(--surface-subtle)"
+          stroke="var(--border-hover)"
+          strokeWidth="1.3"
+        />
+        <ellipse cx={cx} cy={cy} rx="6.5" ry="3.6" fill="var(--text-secondary)" />
+      </g>
+    );
+  }
+
+  const topPts = [
+    isoPoint(c0, r0, height),
+    isoPoint(c1, r0, height),
+    isoPoint(c1, r1, height),
+    isoPoint(c0, r1, height),
+  ];
+  const leftFace = [
+    isoPoint(c0, r1, height),
+    isoPoint(c1, r1, height),
+    isoPoint(c1, r1, 0),
+    isoPoint(c0, r1, 0),
+  ];
+  const rightFace = [
+    isoPoint(c1, r0, height),
+    isoPoint(c1, r1, height),
+    isoPoint(c1, r1, 0),
+    isoPoint(c1, r0, 0),
+  ];
+
+  const isToday = kind === 'today';
+  const topFill = isToday ? 'var(--accent-primary)' : 'var(--text-primary)';
+  const leftFill = isToday ? 'var(--accent-primary)' : 'var(--text-secondary)';
+  const rightFill = isToday ? 'var(--accent-primary-hover)' : 'var(--text-muted)';
+
   return (
-    <div
-      className="relative w-full max-w-md lg:max-w-none mx-auto"
-      role="img"
-      aria-label="Illustration of PocketLedger balance card showing ₹4,200 remaining, daily spending bars, and ₹440 daily pace estimate"
-    >
-      {/* Subtle hairline backdrop grid card */}
-      <div className="rounded-panel border border-line bg-subtle/50 p-4 sm:p-6 space-y-4">
-        {/* Top floating strip */}
-        <div className="flex items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-2 rounded-control bg-card border border-line px-3 py-1.5 text-xs">
-            <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
-            <span className="text-secondary">Allowance received</span>
-            <span className="font-semibold text-primary tabular-nums">₹6,000</span>
-          </div>
-          <span className="text-xs text-muted tabular-nums">10 days left</span>
+    <g>
+      <polygon points={pts(leftFace)} fill={leftFill} opacity={isToday ? 0.9 : 0.85} />
+      <polygon points={pts(rightFace)} fill={rightFill} opacity={isToday ? 1 : 0.72} />
+      <polygon points={pts(topPts)} fill={topFill} />
+    </g>
+  );
+}
+
+export function HeroImageFrame() {
+  const cols = ISO_COLS;
+  const rows = 4;
+  const slabThickness = 15;
+  const slabTop = [
+    isoPoint(-0.25, -0.25, 0),
+    isoPoint(cols + 0.25, -0.25, 0),
+    isoPoint(cols + 0.25, rows + 0.25, 0),
+    isoPoint(-0.25, rows + 0.25, 0),
+  ];
+  const slabLeft = [
+    isoPoint(-0.25, rows + 0.25, 0),
+    isoPoint(cols + 0.25, rows + 0.25, 0),
+    isoPoint(cols + 0.25, rows + 0.25, -slabThickness),
+    isoPoint(-0.25, rows + 0.25, -slabThickness),
+  ];
+  const slabRight = [
+    isoPoint(cols + 0.25, -0.25, 0),
+    isoPoint(cols + 0.25, rows + 0.25, 0),
+    isoPoint(cols + 0.25, rows + 0.25, -slabThickness),
+    isoPoint(cols + 0.25, -0.25, -slabThickness),
+  ];
+
+  const cells: { col: number; row: number; dayIdx: number }[] = [];
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      cells.push({ col, row, dayIdx: row * cols + col });
+    }
+  }
+
+  return (
+    <figure className="w-full space-y-4">
+      <div className="w-full aspect-[4/3] flex items-center justify-center">
+        <svg
+          viewBox="166 108 252 220"
+          className="w-full h-full"
+          role="img"
+          aria-label="Structured 3D isometric pattern of a 20-day allowance cycle"
+        >
+          <polygon
+            points={pts([
+              isoPoint(-0.25, -0.25, -24),
+              isoPoint(cols + 0.25, -0.25, -24),
+              isoPoint(cols + 0.25, rows + 0.25, -24),
+              isoPoint(-0.25, rows + 0.25, -24),
+            ])}
+            fill="var(--text-primary)"
+            opacity="0.08"
+          />
+
+          <polygon points={pts(slabLeft)} fill="var(--surface-hover)" stroke="var(--border-hover)" strokeWidth="1.2" />
+          <polygon points={pts(slabRight)} fill="var(--surface-subtle)" stroke="var(--border-hover)" strokeWidth="1.2" />
+          <polygon points={pts(slabTop)} fill="var(--surface-subtle)" stroke="var(--border-hover)" strokeWidth="1.4" />
+
+          {cells.map(({ col, row, dayIdx }) => {
+            const d = ISO_DAYS[dayIdx];
+            if (!d) {
+              return <IsoColumn key={dayIdx} col={col} row={row} height={0} kind="future" />;
+            }
+            return <IsoColumn key={dayIdx} col={col} row={row} height={d.height} kind={d.kind} />;
+          })}
+        </svg>
+      </div>
+
+      <figcaption className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm text-secondary">
+        <span className="inline-flex items-center gap-2">
+          <span className="h-3 w-3 rounded-[3px] bg-primary" aria-hidden="true" />
+          <b className="text-foreground font-semibold tabular-nums">8</b> spent days
+        </span>
+        <span className="inline-flex items-center gap-2">
+          <span className="h-3 w-3 rounded-[3px] bg-accent" aria-hidden="true" />
+          <b className="text-foreground font-semibold">Today</b>
+        </span>
+        <span className="inline-flex items-center gap-2">
+          <span className="h-3 w-3 rounded-full bg-secondary" aria-hidden="true" />
+          Recorded ₹0
+        </span>
+        <span className="inline-flex items-center gap-2">
+          <span className="h-3 w-3 rounded-[3px] border border-line-hover" aria-hidden="true" />
+          <b className="text-foreground font-semibold tabular-nums">10</b> days left
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
+
+/**
+ * Unboxed quick-entry visual merged with the background using clean hairlines.
+ */
+export function DailyEntryVisual({ sample }: { sample: SampleCycle }) {
+  return (
+    <div className="border-t border-b border-border py-6 space-y-5">
+      <div className="flex items-center justify-between gap-2 text-xs text-secondary">
+        <span>Record spending</span>
+        <span className="tabular-nums text-muted-foreground">Same sample cycle</span>
+      </div>
+
+      <div className="space-y-1">
+        <p className="text-xs text-muted-foreground">Total spent this day</p>
+        <p className="pl-display text-3xl sm:text-4xl font-semibold text-foreground tabular-nums">
+          {formatPaiseToINR(sample.spentTodayPaise)}
+        </p>
+      </div>
+
+      <div className="pt-4 space-y-2.5 border-t border-border">
+        <div className="flex items-center justify-between text-xs text-secondary">
+          <span>Date</span>
+          <span className="tabular-nums text-foreground">{formatDateShort(sample.today)}</span>
         </div>
-
-        {/* Main ledger snapshot card */}
-        <div className="pl-card rounded-panel p-5 space-y-5">
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-xs text-secondary">Available balance</p>
-              <p className="text-3xl sm:text-4xl font-semibold text-primary tabular-nums tracking-tight leading-none">
-                ₹4,200
-              </p>
-            </div>
-            <div className="rounded-control bg-[var(--accent-soft)] border border-accent/20 px-2.5 py-1 text-right">
-              <p className="text-[11px] text-secondary">Daily pace</p>
-              <p className="text-sm font-semibold text-accent tabular-nums">₹440</p>
-            </div>
-          </div>
-
-          {/* Sleek mini bar chart */}
-          <div className="space-y-2 pt-2 border-t border-line">
-            <div className="flex items-end justify-between gap-2 h-24 pt-2">
-              {HERO_BARS.map((bar, idx) => (
-                <div key={`${bar.day}-${idx}`} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
-                  {bar.zero ? (
-                    <span
-                      className="h-2 w-2 rounded-full mb-0.5"
-                      style={{ backgroundColor: 'var(--zero-marker)' }}
-                    />
-                  ) : (
-                    <div
-                      className="w-full max-w-[28px] rounded-t-[4px] bg-accent"
-                      style={{
-                        height: `${bar.pct}%`,
-                        opacity: idx === HERO_BARS.length - 1 ? 1 : 0.72,
-                      }}
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              {HERO_BARS.map((bar, idx) => (
-                <span
-                  key={`label-${bar.day}-${idx}`}
-                  className="flex-1 text-center text-[11px] text-muted tabular-nums"
-                >
-                  {bar.day}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          {/* Footer status row */}
-          <div className="flex items-center justify-between pt-3 border-t border-line text-xs">
-            <span className="inline-flex items-center gap-1.5 text-secondary">
-              <TrendingDown className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
-              Spent ₹1,800 so far
-            </span>
-            <span className="font-medium text-primary tabular-nums">70% left</span>
-          </div>
+        <div className="flex items-center justify-between text-xs text-secondary">
+          <span>Action</span>
+          <span>Enter saves, or tap Spent nothing</span>
         </div>
+      </div>
 
-        {/* Bottom mini ledger strip */}
-        <div className="grid grid-cols-2 gap-3 text-xs">
-          <div className="rounded-component bg-card border border-line px-3.5 py-2.5 flex items-center justify-between">
-            <span className="text-muted">Sample preview</span>
-            <span className="font-medium text-primary tabular-nums">INR</span>
-          </div>
-          <div className="rounded-component bg-card border border-line px-3.5 py-2.5 flex items-center justify-between">
-            <span className="text-muted">Next expected</span>
-            <span className="font-medium text-primary tabular-nums">20 Dec</span>
-          </div>
-        </div>
+      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+        <span className="inline-flex items-center px-4 h-10 rounded-control text-xs font-semibold bg-accent text-white">
+          Save total
+        </span>
+        <span className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-control text-xs font-medium bg-subtle border border-border text-foreground">
+          <Check className="w-3.5 h-3.5" aria-hidden="true" />
+          Spent nothing (₹0)
+        </span>
       </div>
     </div>
   );
 }
 
-export function AllowanceFlowDiagram() {
-  const nodes = [
+/**
+ * Unboxed prepgap-style numbered hairline rows explaining how PocketLedger works
+ * step by step using the same unified sample cycle.
+ */
+export function AllowanceFlowDiagram({ sample }: { sample: SampleCycle }) {
+  const leftTodayPaise = sample.todayBudgetPaise - sample.spentTodayPaise;
+  const startOfTodayPaise = sample.remainingPaise + sample.spentTodayPaise;
+  const elapsedDays = 30 - sample.daysLeft;
+  const currentDay = elapsedDays + 1;
+  const rows = [
     {
-      label: 'Total funds',
-      value: formatPaiseToINR(600000),
-      sub: 'Receipts + carried',
-      highlight: false,
+      rank: '1',
+      label: 'Add your allowance',
+      sub: 'Set your allowance for a 30-day cycle (plus any carried balance).',
+      value: formatPaiseToINR(sample.availablePaise),
     },
     {
-      label: 'Total spent',
-      value: formatPaiseToINR(180000),
-      sub: 'Sum of daily entries',
-      highlight: false,
+      rank: '2',
+      label: 'Record daily totals',
+      sub: `Save one total per day across Days 1–${elapsedDays} — no categories or receipts.`,
+      value: `− ${formatPaiseToINR(sample.spentPaise)}`,
     },
     {
-      label: 'Remaining',
-      value: formatPaiseToINR(420000),
-      sub: 'Never clamped',
-      highlight: true,
+      rank: '3',
+      label: 'Know your real balance',
+      sub: `See what is left right now on Day ${currentDay}, even if spending goes negative.`,
+      value: formatPaiseToINR(sample.remainingPaise),
     },
     {
-      label: 'Daily pace (est.)',
-      value: formatPaiseToINR(44000, true),
-      sub: 'Across 10 days left',
-      highlight: true,
+      rank: '4',
+      label: 'Get today’s safe pace',
+      sub: `Divides start-of-day funds (${formatPaiseToINR(startOfTodayPaise)}) across the ${sample.daysLeft} days left (Days ${currentDay}–30).`,
+      value: formatPaiseToINR(sample.todayBudgetPaise, true),
     },
   ];
 
-  const operators = [Minus, ArrowRight, Divide];
-
   return (
-    <div
-      className="pl-card rounded-panel p-5 sm:p-6 space-y-5"
-      role="img"
-      aria-label="Allowance calculation flow diagram showing Total funds minus Total spent equals Remaining, divided by Days left for Daily pace estimate"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold text-primary">How every number is calculated</h3>
-          <p className="text-xs text-muted mt-0.5">
-            Derived live from your records using integer paise — never floating-point guesswork
-          </p>
-        </div>
-        <span className="text-xs text-muted bg-subtle border border-line px-2.5 py-1 rounded-control">
-          Illustrative example
-        </span>
-      </div>
-
-      <div className="flex flex-col lg:flex-row lg:items-center gap-3">
-        {nodes.map((node, index) => {
-          const Operator = operators[index];
-          return (
-            <div key={node.label} className="contents">
-              <div
-                className={`flex-1 min-w-0 rounded-component border p-4 space-y-1 pl-transition ${
-                  node.highlight
-                    ? 'bg-[var(--accent-soft)] border-accent/30'
-                    : 'bg-base border-line'
-                }`}
-              >
-                <p className="text-xs text-secondary">{node.label}</p>
-                <p
-                  className={`text-xl font-semibold tabular-nums ${
-                    node.highlight ? 'text-accent' : 'text-primary'
-                  }`}
-                >
-                  {node.value}
-                </p>
-                <p className="text-xs text-muted">{node.sub}</p>
-              </div>
-
-              {index < nodes.length - 1 && Operator && (
-                <div className="flex items-center justify-center shrink-0 text-muted">
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-subtle border border-line">
-                    {index === 1 ? (
-                      <>
-                        <ArrowRight className="w-3.5 h-3.5 hidden lg:block" aria-hidden="true" />
-                        <ArrowDown className="w-3.5 h-3.5 lg:hidden" aria-hidden="true" />
-                      </>
-                    ) : (
-                      <Operator className="w-3.5 h-3.5" aria-hidden="true" />
-                    )}
-                  </span>
-                </div>
-              )}
+    <div className="space-y-3">
+      <p className="text-xs font-semibold text-secondary">How it works (30-day example)</p>
+      <ol className="border-t border-line-hover">
+        {rows.map((row) => (
+          <li
+            key={row.rank}
+            className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-baseline gap-4 py-4 border-b border-border"
+          >
+            <span
+              className={`text-xl font-semibold tabular-nums leading-none ${
+                row.rank === '1' ? 'text-foreground' : 'text-muted-foreground'
+              }`}
+            >
+              {row.rank}
+            </span>
+            <div className="min-w-0">
+              <p className="text-base font-medium text-foreground">{row.label}</p>
+              <p className="text-sm text-muted-foreground mt-1 leading-snug">{row.sub}</p>
             </div>
-          );
-        })}
-      </div>
-
-      <p className="text-xs text-muted pt-1 border-t border-line">
-        Example assumes ₹200 spent today with 10 days left: today&apos;s pace adds back today&apos;s
-        entry before dividing so today is not counted twice.
+            <span className="text-base font-semibold text-foreground tabular-nums">
+              {row.value}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-sm text-secondary leading-relaxed pt-1">
+        After spending {formatPaiseToINR(sample.spentTodayPaise)} today, you have{' '}
+        <span className="text-foreground font-medium tabular-nums">
+          {formatPaiseToINR(leftTodayPaise, true)}
+        </span>{' '}
+        left for Day {currentDay} — and on Day {currentDay + 1}, the daily pace recalculates
+        across the remaining {sample.daysLeft - 1} days.
       </p>
     </div>
   );
 }
 
-export function CycleTimelineDiagram() {
+/**
+ * Illustrative cycle timeline showing how an allowance period progresses.
+ */
+export function CycleTimelineDiagram({ sample }: { sample: SampleCycle }) {
+  const receivedDate = sample.startDate;
+  const nextExpectedDate = sample.nextExpectedDate;
+
+  const elapsedDays = Math.max(0, diffDaysISO(receivedDate, sample.today));
+  const remainingDays = Math.max(1, diffDaysISO(sample.today, nextExpectedDate));
+  const totalDays = elapsedDays + remainingDays;
+  const elapsedPct = Math.min(88, Math.max(6, Math.round((elapsedDays / totalDays) * 100)));
+
   return (
-    <div
-      className="pl-card rounded-panel p-5 sm:p-6 space-y-5"
-      role="img"
-      aria-label="Allowance cycle timeline from start date through today to next expected allowance date"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-border">
         <div>
-          <h3 className="text-sm font-semibold text-primary">One allowance cycle at a time</h3>
-          <p className="text-xs text-muted mt-0.5">
-            Past cycles lock automatically so carried-forward balances never drift
+          <p className="text-sm font-semibold text-foreground tabular-nums">
+            {totalDays}-day allowance cycle ({formatPaiseToINR(sample.availablePaise)})
+          </p>
+          <p className="text-xs text-secondary mt-0.5 tabular-nums">
+            {elapsedDays} day{elapsedDays === 1 ? '' : 's'} elapsed, {remainingDays} days left
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 text-xs text-secondary">
-          <Calendar className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
-          Asia/Kolkata dates
-        </span>
+        <span className="text-xs font-medium text-secondary">Example</span>
       </div>
 
-      {/* Visual Track */}
-      <div className="space-y-3 pt-1">
-        <div className="relative h-3 rounded-full bg-subtle overflow-hidden flex">
-          <div className="h-full w-[48%]" style={{ backgroundColor: 'var(--zero-marker)' }} />
-          <div className="h-full w-[52%] bg-accent" />
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 text-xs">
-          <div className="space-y-0.5">
-            <p className="font-medium text-primary tabular-nums">1 Dec</p>
-            <p className="text-muted">Cycle starts</p>
-          </div>
-          <div className="space-y-0.5 text-center">
-            <p className="font-medium text-accent tabular-nums">10 Dec (Today)</p>
-            <p className="text-muted">Elapsed vs remaining</p>
-          </div>
-          <div className="space-y-0.5 text-right">
-            <p className="font-medium text-primary tabular-nums">20 Dec</p>
-            <p className="text-muted">Next expected</p>
-          </div>
-        </div>
+      {/* High-contrast progress track */}
+      <div className="h-2.5 w-full rounded-full overflow-hidden flex" style={{ backgroundColor: 'var(--border-default)' }}>
+        <div
+          className="h-full pl-transition"
+          style={{ width: `${elapsedPct}%`, backgroundColor: 'var(--text-primary)' }}
+        />
+        <div
+          className="h-full flex-1"
+          style={{ backgroundColor: 'var(--accent-primary)' }}
+        />
       </div>
 
-      {/* Closed -> New cycle handoff strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-        <div className="rounded-component bg-base border border-line p-3.5 flex items-center justify-between gap-2 text-xs">
-          <div>
-            <p className="font-medium text-primary">Recorded days</p>
-            <p className="text-muted mt-0.5">Spent amount or ₹0 marker</p>
-          </div>
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-subtle text-secondary shrink-0">
-            <Check className="w-3.5 h-3.5" aria-hidden="true" />
-          </span>
+      <div className="grid grid-cols-3 gap-3 text-xs">
+        <div>
+          <p className="font-semibold text-foreground tabular-nums">{formatDateDayMonth(receivedDate)}</p>
+          <p className="text-secondary mt-0.5">Money received</p>
         </div>
-        <div className="rounded-component bg-base border border-line p-3.5 flex items-center justify-between gap-2 text-xs">
-          <div>
-            <p className="font-medium text-primary">New cycle rollover</p>
-            <p className="text-muted mt-0.5">Optional surplus or deficit carry</p>
-          </div>
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--accent-soft)] text-accent shrink-0">
-            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-          </span>
+        <div className="text-center">
+          <p className="font-semibold text-accent tabular-nums">{formatDateDayMonth(sample.today)}</p>
+          <p className="text-secondary mt-0.5">Today</p>
+        </div>
+        <div className="text-right">
+          <p className="font-semibold text-foreground tabular-nums">{formatDateDayMonth(nextExpectedDate)}</p>
+          <p className="text-secondary mt-0.5">Next allowance</p>
         </div>
       </div>
-    </div>
-  );
-}
 
-export function StepVisual({ step }: { step: 'allowance' | 'spending' | 'pace' }) {
-  if (step === 'allowance') {
-    return (
-      <div className="rounded-component bg-base border border-line p-3.5 space-y-2 text-xs">
-        <div className="flex items-center justify-between">
-          <span className="text-muted">Received</span>
-          <span className="font-semibold text-primary tabular-nums">₹6,000</span>
-        </div>
-        <div className="h-px bg-line" />
-        <div className="flex items-center justify-between">
-          <span className="text-muted">Next expected</span>
-          <span className="text-secondary tabular-nums">20 Dec</span>
-        </div>
-      </div>
-    );
-  }
-
-  if (step === 'spending') {
-    return (
-      <div className="rounded-component bg-base border border-line p-3.5 space-y-2 text-xs">
-        <div className="flex items-center justify-between">
-          <span className="text-muted">Total spent today</span>
-          <span className="font-semibold text-primary tabular-nums">₹240</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="px-2 py-0.5 rounded-control bg-subtle border border-line text-secondary">
-            Today
-          </span>
-          <span className="px-2 py-0.5 rounded-control bg-subtle border border-line text-muted">
-            Spent nothing
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="rounded-component bg-base border border-line p-3.5 space-y-2.5 text-xs">
-      <div className="flex items-center justify-between">
-        <span className="text-muted">Suggested per day</span>
-        <span className="font-semibold text-accent tabular-nums">₹440</span>
-      </div>
-      <div className="h-2 rounded-full bg-subtle overflow-hidden">
-        <div className="h-full w-[45%] rounded-full bg-accent" />
-      </div>
+      <p className="text-sm text-secondary pt-3 border-t border-border">
+        Closed cycles stay read-only so carried-forward balances never drift.
+      </p>
     </div>
   );
 }

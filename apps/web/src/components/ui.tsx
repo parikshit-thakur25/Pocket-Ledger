@@ -9,27 +9,30 @@ import { cn } from '@/lib/utils';
 
 export function BrandMark({ className }: { className?: string }) {
   return (
-    <span
-      className={cn(
-        'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-accent text-white',
-        className,
-      )}
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      className={cn('h-7 w-7 shrink-0', className)}
       aria-hidden="true"
     >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
+      {/* Original PocketLedger geometric wallet-pocket + azure clasp mark */}
+      <rect
+        x="2.5"
+        y="4.5"
+        width="19"
+        height="15"
+        rx="4"
+        stroke="var(--text-primary)"
         strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-4 w-4"
-      >
-        <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H20v16H6.5A2.5 2.5 0 0 1 4 17.5v-11Z" />
-        <path d="M8 9h8" />
-        <path d="M8 13h5" />
-      </svg>
-    </span>
+      />
+      <path
+        d="M14.5 9.5H21.5V14.5H14.5C13.1193 14.5 12 13.3807 12 12C12 10.6193 13.1193 9.5 14.5 9.5Z"
+        fill="var(--surface-base)"
+        stroke="var(--text-primary)"
+        strokeWidth="1.8"
+      />
+      <circle cx="15" cy="12" r="1.5" fill="var(--accent-primary)" />
+    </svg>
   );
 }
 
@@ -38,8 +41,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-accent text-white hover:bg-accent-hover',
-        secondary: 'bg-subtle text-primary border border-line hover:border-line-hover',
+        primary: 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] hover:bg-[var(--btn-primary-hover)]',
+        secondary: 'bg-transparent text-primary border border-line hover:border-line-hover',
         ghost: 'text-secondary hover:text-primary hover:bg-subtle',
         danger:
           'bg-[var(--status-danger-soft)] text-danger border border-transparent hover:border-danger/30',
@@ -94,7 +97,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
         ref={ref}
         id={inputId}
         className={cn(
-          'w-full h-10 px-3 text-sm bg-base text-primary placeholder:text-muted border border-line rounded-control hover:border-line-hover focus:border-accent pl-transition',
+          'w-full h-10 px-3 text-sm bg-background text-primary placeholder:text-muted border border-line rounded-control hover:border-line-hover focus:border-accent pl-transition',
           error && 'border-danger',
           className,
         )}
@@ -128,7 +131,7 @@ export function PasswordInput({
           id={inputId}
           type={visible ? 'text' : 'password'}
           className={cn(
-            'w-full h-10 pl-3 pr-10 text-sm bg-base text-primary placeholder:text-muted border border-line rounded-control hover:border-line-hover focus:border-accent pl-transition',
+            'w-full h-10 pl-3 pr-10 text-sm bg-background text-primary placeholder:text-muted border border-line rounded-control hover:border-line-hover focus:border-accent pl-transition',
             error && 'border-danger',
             className,
           )}
@@ -165,14 +168,14 @@ export function Dialog({
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/65" />
         <DialogPrimitive.Content
           className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 bg-card border border-line rounded-panel overflow-hidden focus:outline-none"
           style={{ boxShadow: 'var(--shadow-dialog)' }}
         >
-          <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-line">
+          <div className="flex items-start justify-between gap-4 px-6 py-5 border-b border-line">
             <div className="min-w-0">
-              <DialogPrimitive.Title className="text-base font-semibold text-primary">
+              <DialogPrimitive.Title className="text-lg font-semibold text-primary">
                 {title}
               </DialogPrimitive.Title>
               {description ? (

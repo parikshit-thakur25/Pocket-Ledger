@@ -78,7 +78,7 @@ export function DailySpendingChart({
                 tickFormatter={(v) => `₹${Number(v).toLocaleString('en-IN')}`}
               />
               <Tooltip
-                cursor={{ fill: 'var(--surface-subtle)' }}
+                cursor={false}
                 content={({ active, payload }) => {
                   if (!active || !payload || payload.length === 0) return null;
                   const slot = payload[0].payload as ChartSlot;

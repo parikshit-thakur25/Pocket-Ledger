@@ -25,19 +25,36 @@ export function AuthDialog({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (open) {
       setMode(initialMode);
+      setConfirmPassword('');
       setError(null);
     }
   }, [open, initialMode]);
 
+  const passwordsMismatch =
+    mode === 'register' && confirmPassword.length > 0 && password !== confirmPassword;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (mode === 'register') {
+      if (password.length < 8) {
+        setError('Password must be at least 8 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       const res =
@@ -56,38 +73,41 @@ export function AuthDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={mode === 'login' ? 'Sign in to PocketLedger' : 'Create your account'}
-      description="Make your pocket money last."
+      title={mode === 'login' ? 'Sign in' : 'Create an account'}
     >
-      <div className="space-y-5">
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-control bg-subtle border border-line">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('login');
-              setError(null);
-            }}
-            className={`h-8 rounded-control text-xs font-medium pl-transition ${
-              mode === 'login' ? 'bg-card text-primary' : 'text-muted hover:text-primary'
-            }`}
-          >
-            Sign in
-          </button>
+      <div className="py-2 space-y-6">
+        <div className="grid grid-cols-2 p-0.5 rounded-control border border-line bg-transparent">
           <button
             type="button"
             onClick={() => {
               setMode('register');
               setError(null);
             }}
-            className={`h-8 rounded-control text-xs font-medium pl-transition ${
-              mode === 'register' ? 'bg-card text-primary' : 'text-muted hover:text-primary'
+            className={`h-10 rounded-[5px] text-sm font-semibold pl-transition ${
+              mode === 'register'
+                ? 'bg-primary text-background'
+                : 'text-secondary hover:text-primary'
             }`}
           >
-            Register
+            Create account
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('login');
+              setError(null);
+            }}
+            className={`h-10 rounded-[5px] text-sm font-semibold pl-transition ${
+              mode === 'login'
+                ? 'bg-primary text-background'
+                : 'text-secondary hover:text-primary'
+            }`}
+          >
+            Sign in
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} method="post" className="space-y-5">
           {error && (
             <div className="p-3 rounded-control bg-[var(--status-danger-soft)] text-danger text-xs">
               {error}
@@ -97,9 +117,11 @@ export function AuthDialog({
           {mode === 'register' && (
             <Input
               label="Name"
+              name="name"
               type="text"
               autoComplete="name"
               placeholder="Your name"
+              className="h-11 text-[15px]"
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
@@ -108,9 +130,11 @@ export function AuthDialog({
 
           <Input
             label="Email"
+            name="email"
             type="email"
             autoComplete="email"
             placeholder="you@college.edu"
+            className="h-11 text-[15px]"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
@@ -118,17 +142,49 @@ export function AuthDialog({
 
           <PasswordInput
             label="Password"
+            name="password"
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
             placeholder={mode === 'register' ? 'At least 8 characters' : 'Enter your password'}
+            className="h-11 text-[15px]"
+            hint={
+              mode === 'register'
+                ? 'At least 8 characters. A few unrelated words work well.'
+                : undefined
+            }
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
           />
 
-          <Button type="submit" className="w-full" disabled={submitting}>
+          {mode === 'register' && (
+            <PasswordInput
+              label="Confirm password"
+              name="confirm-password"
+              autoComplete="new-password"
+              placeholder="Re-enter your password"
+              className="h-11 text-[15px]"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              error={passwordsMismatch ? 'Passwords do not match.' : undefined}
+              required
+            />
+          )}
+
+          <Button type="submit" size="lg" className="w-full h-11 text-[15px] font-semibold" disabled={submitting || passwordsMismatch}>
             {submitting ? 'Please wait...' : mode === 'login' ? 'Sign in' : 'Create account'}
           </Button>
         </form>
+
+        <div className="space-y-3 pt-1 text-[13px] leading-relaxed text-secondary">
+          <p>
+            <strong className="text-primary font-semibold">No password reset.</strong> PocketLedger
+            does not have email recovery yet, so a forgotten password cannot be recovered. Save it
+            in a password manager.
+          </p>
+          <p className="text-muted">
+            This password is for PocketLedger only. Never reuse a bank or UPI password.
+          </p>
+        </div>
       </div>
     </Dialog>
   );
@@ -230,6 +286,7 @@ export function RecordSpendingDialog({
 }) {
   const [date, setDate] = useState(initialDate ?? today);
   const [amount, setAmount] = useState('');
+  const [mode, setMode] = useState<'add' | 'replace'>('add');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -244,24 +301,24 @@ export function RecordSpendingDialog({
     if (!justOpened) return;
     const targetDate = initialDate ?? today;
     setDate(targetDate);
-    const existing = existingSpending.find((s) => s.spendingDate === targetDate);
-    setAmount(existing ? paiseToInputString(existing.amountPaise) : '');
+    setMode('add');
+    setAmount('');
     setError(null);
     requestAnimationFrame(() => amountRef.current?.focus());
-  }, [open, initialDate, today, existingSpending]);
+  }, [open, initialDate, today]);
 
   const handleDateChange = (nextDate: string) => {
     setDate(nextDate);
-    const existing = existingSpending.find((s) => s.spendingDate === nextDate);
-    setAmount(existing ? paiseToInputString(existing.amountPaise) : '');
+    setMode('add');
+    setAmount('');
     setError(null);
   };
 
-  const savePaise = async (amountPaise: number) => {
+  const savePaise = async (totalPaise: number) => {
     setError(null);
     setSaving(true);
     try {
-      await api.put(`/api/spending/${date}`, { amountPaise });
+      await api.put(`/api/spending/${date}`, { amountPaise: totalPaise });
       onSaved();
       onClose();
     } catch (err) {
@@ -275,12 +332,26 @@ export function RecordSpendingDialog({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const amountPaise = parseRupeesToPaise(amount, true);
-      await savePaise(amountPaise);
+      const enteredPaise = parseRupeesToPaise(amount, true);
+      const totalPaise =
+        matchedRecord && mode === 'add' ? matchedRecord.amountPaise + enteredPaise : enteredPaise;
+      if (totalPaise > 100_000_000) {
+        throw new Error('Daily total cannot exceed ₹10,00,000.');
+      }
+      await savePaise(totalPaise);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Enter a valid amount.');
     }
   };
+
+  let previewTotalPaise: number | null = null;
+  if (matchedRecord && mode === 'add' && amount.trim()) {
+    try {
+      previewTotalPaise = matchedRecord.amountPaise + parseRupeesToPaise(amount, true);
+    } catch {
+      previewTotalPaise = null;
+    }
+  }
 
   return (
     <Dialog open={open} onClose={onClose} title="Record spending">
@@ -301,21 +372,58 @@ export function RecordSpendingDialog({
           required
         />
 
-        <Input
-          ref={amountRef}
-          label="Total spent this day (₹)"
-          type="text"
-          inputMode="decimal"
-          placeholder="0"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          hint={
-            matchedRecord
-              ? `Existing entry (${formatPaiseToINR(matchedRecord.amountPaise)}) will be replaced.`
-              : 'Press Enter to save.'
-          }
-          required
-        />
+        <div className="space-y-1.5">
+          {matchedRecord && (
+            <div className="flex items-center justify-between text-xs text-secondary">
+              <span>
+                Already recorded: <strong className="text-primary tabular-nums">{formatPaiseToINR(matchedRecord.amountPaise)}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (mode === 'add') {
+                    setMode('replace');
+                    setAmount(paiseToInputString(matchedRecord.amountPaise));
+                  } else {
+                    setMode('add');
+                    setAmount('');
+                  }
+                  setError(null);
+                  requestAnimationFrame(() => amountRef.current?.focus());
+                }}
+                className="text-accent hover:underline font-medium"
+              >
+                {mode === 'add' ? 'Replace total instead' : 'Add to existing instead'}
+              </button>
+            </div>
+          )}
+
+          <Input
+            ref={amountRef}
+            label={
+              matchedRecord
+                ? mode === 'add'
+                  ? 'Add spending for this day (₹)'
+                  : 'Total spent this day (₹)'
+                : 'Total spent this day (₹)'
+            }
+            type="text"
+            inputMode="decimal"
+            placeholder={matchedRecord && mode === 'add' ? 'e.g. 100' : '0'}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            hint={
+              matchedRecord && mode === 'add'
+                ? previewTotalPaise !== null
+                  ? `New total for this day will be ${formatPaiseToINR(previewTotalPaise)}.`
+                  : 'Added to your existing total for this day.'
+                : matchedRecord
+                  ? `Replaces ${formatPaiseToINR(matchedRecord.amountPaise)} for this day.`
+                  : 'Press Enter to save.'
+            }
+            required
+          />
+        </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <Button
@@ -345,19 +453,20 @@ export function ReceiptDialog({
   open,
   onClose,
   today,
-  cycleStartDate,
+  cycle,
   editing,
   onSaved,
 }: {
   open: boolean;
   onClose: () => void;
   today: string;
-  cycleStartDate: string;
+  cycle: Cycle;
   editing: MoneyReceipt | null;
   onSaved: () => void;
 }) {
   const [amount, setAmount] = useState('');
   const [receivedDate, setReceivedDate] = useState(today);
+  const [nextExpectedDate, setNextExpectedDate] = useState(cycle.nextExpectedDate);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -365,8 +474,9 @@ export function ReceiptDialog({
     if (!open) return;
     setAmount(editing ? paiseToInputString(editing.amountPaise) : '');
     setReceivedDate(editing ? editing.receivedDate : today);
+    setNextExpectedDate(cycle.nextExpectedDate);
     setError(null);
-  }, [open, editing, today]);
+  }, [open, editing, today, cycle.nextExpectedDate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -379,6 +489,9 @@ export function ReceiptDialog({
       } else {
         await api.post('/api/receipts', { amountPaise, receivedDate });
       }
+      if (nextExpectedDate && nextExpectedDate !== cycle.nextExpectedDate) {
+        await api.patch(`/api/cycles/${cycle.id}`, { nextExpectedDate });
+      }
       onSaved();
       onClose();
     } catch (err) {
@@ -387,6 +500,9 @@ export function ReceiptDialog({
       setSaving(false);
     }
   };
+
+  const effectiveStart =
+    receivedDate && receivedDate < cycle.startDate ? receivedDate : cycle.startDate;
 
   return (
     <Dialog open={open} onClose={onClose} title={editing ? 'Edit money received' : 'Add money'}>
@@ -409,10 +525,18 @@ export function ReceiptDialog({
         <Input
           label="Date received"
           type="date"
-          min={cycleStartDate}
           max={today}
           value={receivedDate}
           onChange={(e) => setReceivedDate(e.target.value)}
+          required
+        />
+        <Input
+          label="Use until (next expected allowance)"
+          type="date"
+          min={addDaysISO(effectiveStart, 1) || undefined}
+          value={nextExpectedDate}
+          onChange={(e) => setNextExpectedDate(e.target.value)}
+          hint="Your daily budget splits your remaining balance up to this date."
           required
         />
         <div className="flex justify-end gap-2 pt-1">
@@ -487,7 +611,7 @@ export function EditCycleDatesDialog({
         <Input
           label="Next expected date"
           type="date"
-          min={addDaysISO(startDate, 1)}
+          min={addDaysISO(startDate, 1) || undefined}
           value={nextExpectedDate}
           onChange={(e) => setNextExpectedDate(e.target.value)}
           required
@@ -525,7 +649,7 @@ export function StartNewCycleDialog({
   const [amount, setAmount] = useState('');
   const [receivedDate, setReceivedDate] = useState(today);
   const [nextExpectedDate, setNextExpectedDate] = useState(addDaysISO(today, 30));
-  const [carryForward, setCarryForward] = useState(true);
+  const [carryForward, setCarryForward] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -534,15 +658,24 @@ export function StartNewCycleDialog({
     setAmount('');
     setReceivedDate(today);
     setNextExpectedDate(addDaysISO(today, 30));
-    setCarryForward(true);
+    setCarryForward(false);
     setError(null);
   }, [open, today]);
 
+  const isSameDayReset = receivedDate === activeCycle.startDate;
   // Preview of records that will move and resulting closing balance
-  const movingReceipts = receipts.filter((r) => r.receivedDate >= receivedDate);
-  const stayingReceipts = receipts.filter((r) => r.receivedDate < receivedDate);
-  const movingSpending = spending.filter((s) => s.spendingDate >= receivedDate);
-  const stayingSpending = spending.filter((s) => s.spendingDate < receivedDate);
+  const movingReceipts = isSameDayReset
+    ? []
+    : receipts.filter((r) => r.receivedDate >= receivedDate);
+  const stayingReceipts = isSameDayReset
+    ? receipts
+    : receipts.filter((r) => r.receivedDate < receivedDate);
+  const movingSpending = isSameDayReset
+    ? []
+    : spending.filter((s) => s.spendingDate >= receivedDate);
+  const stayingSpending = isSameDayReset
+    ? spending
+    : spending.filter((s) => s.spendingDate < receivedDate);
 
   const closingBalancePaise =
     activeCycle.carriedForwardPaise +
@@ -570,34 +703,14 @@ export function StartNewCycleDialog({
     }
   };
 
-  // A new cycle must start after the current cycle's start date and cannot be in the future.
-  const canStartNewCycle = activeCycle.startDate < today;
-
   return (
     <Dialog
       open={open}
       onClose={onClose}
       title="Start new cycle"
-      description="Closes the current cycle and begins a new allowance period."
+      description="Starts a fresh allowance period and clears the old total money from your active screen."
     >
-      {!canStartNewCycle ? (
-        <div className="space-y-4">
-          <div className="p-3.5 rounded-control bg-subtle border border-line text-sm text-secondary space-y-1.5">
-            <p className="font-medium text-primary">Cannot start a new cycle today</p>
-            <p className="text-xs leading-relaxed">
-              Your current cycle started today ({formatDateShort(activeCycle.startDate)}). A new
-              cycle must start on a later date (tomorrow or after). If you need to adjust today&apos;s
-              allowance, edit the receipt or add money instead.
-            </p>
-          </div>
-          <div className="flex justify-end">
-            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
-              Got it
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
           <div className="p-3 rounded-control bg-[var(--status-danger-soft)] text-danger text-xs">
             {error}
@@ -617,7 +730,7 @@ export function StartNewCycleDialog({
         <Input
           label="Date received"
           type="date"
-          min={addDaysISO(activeCycle.startDate, 1)}
+          min={activeCycle.startDate}
           max={today}
           value={receivedDate}
           onChange={(e) => setReceivedDate(e.target.value)}
@@ -640,17 +753,15 @@ export function StartNewCycleDialog({
             className="mt-0.5 accent-[var(--accent-primary)]"
           />
           <span>
-            Carry forward balance ({formatPaiseToINR(closingBalancePaise)})
+            Carry forward remaining balance ({formatPaiseToINR(closingBalancePaise)})
             <span className="block text-xs text-muted mt-0.5">
-              {closingBalancePaise < 0
-                ? 'A deficit carries forward the same way as a surplus.'
-                : 'Closed cycles become read-only after this.'}
+              Leave unchecked to remove the old total money and start completely fresh.
             </span>
           </span>
         </label>
 
         {(movingReceipts.length > 0 || movingSpending.length > 0) && (
-          <div className="p-3 rounded-control bg-subtle border border-line text-xs text-secondary space-y-1">
+          <div className="pt-2 border-t border-line text-xs text-secondary space-y-1">
             <p className="font-medium text-primary">
               Records moving to the new cycle (dated {formatDateShort(receivedDate)} or later)
             </p>
@@ -663,8 +774,8 @@ export function StartNewCycleDialog({
           </div>
         )}
 
-        <p className="text-xs text-warning bg-[var(--status-warning-soft)] p-3 rounded-control">
-          If you already logged this allowance with "Add money", delete that earlier entry before starting the new cycle to avoid double counting.
+        <p className="text-xs text-secondary leading-relaxed pt-1">
+          Past expenses are preserved in closed cycle history. Closed cycle records are read-only and cannot be edited or accessed from the active cycle.
         </p>
 
         <div className="flex justify-end gap-2 pt-1">
@@ -676,7 +787,6 @@ export function StartNewCycleDialog({
           </Button>
         </div>
       </form>
-      )}
     </Dialog>
   );
 }

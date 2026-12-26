@@ -54,13 +54,38 @@ export function createReceiptsRouter(db: PrismaClient, clock: Clock) {
         }
 
         const startISO = formatUTCDateToISO(locked.startDate);
-        if (data.receivedDate < startISO || data.receivedDate > today) {
+        if (data.receivedDate > today) {
           throw new AppError(
             400,
             'DATE_OUT_OF_RANGE',
-            `Date must be between ${startISO} and ${today}.`,
-            { receivedDate: [`Must be between ${startISO} and ${today}.`] },
+            `Date received cannot be in the future (must be ${today} or earlier).`,
+            { receivedDate: [`Must be ${today} or earlier.`] },
           );
+        }
+
+        if (data.receivedDate < startISO) {
+          const previousCycle = await tx.cycle.findFirst({
+            where: {
+              userId,
+              endDate: { not: null },
+              id: { not: locked.id },
+            },
+            orderBy: { endDate: 'desc' },
+          });
+          if (previousCycle && formatUTCDateToISO(previousCycle.endDate!) >= data.receivedDate) {
+            const prevEndISO = formatUTCDateToISO(previousCycle.endDate!);
+            throw new AppError(
+              400,
+              'CYCLE_OVERLAP',
+              `Date overlaps with your previous cycle (ended ${prevEndISO}).`,
+              { receivedDate: [`Must be after ${prevEndISO}.`] },
+            );
+          }
+
+          await tx.cycle.update({
+            where: { id: locked.id },
+            data: { startDate: parseISODateToUTC(data.receivedDate) },
+          });
         }
 
         return tx.moneyReceipt.create({
@@ -108,13 +133,38 @@ export function createReceiptsRouter(db: PrismaClient, clock: Clock) {
 
         const nextDate = data.receivedDate ?? formatUTCDateToISO(existing.receivedDate);
         const startISO = formatUTCDateToISO(lockedCycle.startDate);
-        if (nextDate < startISO || nextDate > today) {
+        if (nextDate > today) {
           throw new AppError(
             400,
             'DATE_OUT_OF_RANGE',
-            `Date must be between ${startISO} and ${today}.`,
-            { receivedDate: [`Must be between ${startISO} and ${today}.`] },
+            `Date received cannot be in the future (must be ${today} or earlier).`,
+            { receivedDate: [`Must be ${today} or earlier.`] },
           );
+        }
+
+        if (nextDate < startISO) {
+          const previousCycle = await tx.cycle.findFirst({
+            where: {
+              userId,
+              endDate: { not: null },
+              id: { not: lockedCycle.id },
+            },
+            orderBy: { endDate: 'desc' },
+          });
+          if (previousCycle && formatUTCDateToISO(previousCycle.endDate!) >= nextDate) {
+            const prevEndISO = formatUTCDateToISO(previousCycle.endDate!);
+            throw new AppError(
+              400,
+              'CYCLE_OVERLAP',
+              `Date overlaps with your previous cycle (ended ${prevEndISO}).`,
+              { receivedDate: [`Must be after ${prevEndISO}.`] },
+            );
+          }
+
+          await tx.cycle.update({
+            where: { id: lockedCycle.id },
+            data: { startDate: parseISODateToUTC(nextDate) },
+          });
         }
 
         return tx.moneyReceipt.update({

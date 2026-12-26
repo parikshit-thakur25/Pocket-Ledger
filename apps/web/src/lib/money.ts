@@ -46,7 +46,15 @@ export function paiseToInputString(paise: number): string {
   return (paise / 100).toFixed(2);
 }
 
+function isValidISO(iso: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === iso;
+}
+
 export function formatDateShort(iso: string): string {
+  if (!isValidISO(iso)) return iso || '—';
   const [y, m, d] = iso.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   return new Intl.DateTimeFormat('en-IN', {
@@ -58,6 +66,7 @@ export function formatDateShort(iso: string): string {
 }
 
 export function formatDateDayMonth(iso: string): string {
+  if (!isValidISO(iso)) return iso || '—';
   const [y, m, d] = iso.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   return new Intl.DateTimeFormat('en-IN', {
@@ -68,6 +77,7 @@ export function formatDateDayMonth(iso: string): string {
 }
 
 export function addDaysISO(iso: string, days: number): string {
+  if (!isValidISO(iso)) return '';
   const [y, m, d] = iso.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   dt.setUTCDate(dt.getUTCDate() + days);
@@ -75,6 +85,7 @@ export function addDaysISO(iso: string, days: number): string {
 }
 
 export function listDatesInclusive(startISO: string, endISO: string): string[] {
+  if (!isValidISO(startISO) || !isValidISO(endISO)) return [];
   const [sy, sm, sd] = startISO.split('-').map(Number);
   const [ey, em, ed] = endISO.split('-').map(Number);
   const start = new Date(Date.UTC(sy, sm - 1, sd));

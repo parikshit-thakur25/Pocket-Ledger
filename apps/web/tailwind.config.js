@@ -5,7 +5,10 @@ export default {
   theme: {
     extend: {
       colors: {
-        base: 'var(--surface-base)',
+        background: 'var(--surface-base)',
+        foreground: 'var(--text-primary)',
+        'muted-foreground': 'var(--text-muted)',
+        border: 'var(--border-default)',
         card: 'var(--surface-card)',
         subtle: 'var(--surface-subtle)',
         hover: 'var(--surface-hover)',
@@ -23,10 +26,11 @@ export default {
       borderRadius: {
         control: '6px',
         component: '10px',
-        panel: '16px',
+        panel: '12px',
       },
       fontFamily: {
         sans: ['var(--font-sans)'],
+        mono: ['var(--font-mono)'],
       },
     },
   },

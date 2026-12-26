@@ -1,17 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   BarChart3,
   Calendar,
   CalendarClock,
   Clock,
-  LogOut,
   Moon,
   Pencil,
   Plus,
   RefreshCw,
   Sun,
-  Trash2,
   Wallet,
 } from 'lucide-react';
 import { api, ApiError } from '@/api/client';
@@ -28,8 +26,6 @@ import type {
 import {
   BrandMark,
   Button,
-  ConfirmDialog,
-  Progress,
   Skeleton,
   Tooltip,
   TooltipProvider,
@@ -46,8 +42,6 @@ import {
 } from '@/components/Dialogs';
 
 type AppRoute = '/' | '/dashboard';
-type ActivityTab = 'spending' | 'receipts';
-
 function normalizeRoute(pathname: string): AppRoute {
   return pathname.startsWith('/dashboard') ? '/dashboard' : '/';
 }
@@ -61,7 +55,6 @@ export default function App() {
   const [route, setRoute] = useState<AppRoute>(() => normalizeRoute(window.location.pathname));
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [activityTab, setActivityTab] = useState<ActivityTab>('spending');
 
   const [user, setUser] = useState<User | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -89,12 +82,6 @@ export default function App() {
   const [editDatesOpen, setEditDatesOpen] = useState(false);
   const [newCycleOpen, setNewCycleOpen] = useState(false);
 
-  const [deleteTarget, setDeleteTarget] = useState<
-    | { kind: 'spending'; date: string; amountPaise: number }
-    | { kind: 'receipt'; id: string; date: string; amountPaise: number }
-    | null
-  >(null);
-  const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const navigate = useCallback((next: AppRoute, replace = false) => {
@@ -109,6 +96,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    window.scrollTo(0, 0);
     const onPopState = () => setRoute(normalizeRoute(window.location.pathname));
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -168,13 +159,20 @@ export default function App() {
       .finally(() => setAuthChecked(true));
   }, []);
 
-  // Protect /dashboard: redirect unauthenticated visitors to / with login dialog
+  const initialRedirectDoneRef = useRef(false);
+
+  // Protect /dashboard; on initial load/refresh, send authenticated users straight to /dashboard
   useEffect(() => {
     if (!authChecked) return;
     if (route === '/dashboard' && !user) {
       navigate('/', true);
       setAuthMode('login');
       setAuthOpen(true);
+    } else if (!initialRedirectDoneRef.current) {
+      initialRedirectDoneRef.current = true;
+      if (route === '/' && user) {
+        navigate('/dashboard', true);
+      }
     }
   }, [authChecked, route, user, navigate]);
 
@@ -220,26 +218,6 @@ export default function App() {
       setViewedPast(null);
       setSessionNotice(null);
       navigate('/', true);
-    }
-  };
-
-  const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
-    setActionError(null);
-    try {
-      if (deleteTarget.kind === 'spending') {
-        await api.delete(`/api/spending/${deleteTarget.date}`);
-      } else {
-        await api.delete(`/api/receipts/${deleteTarget.id}`);
-      }
-      setDeleteTarget(null);
-      await loadAll();
-    } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : 'Unable to delete entry.');
-      setDeleteTarget(null);
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -310,6 +288,7 @@ export default function App() {
           isAuthenticated={Boolean(user)}
           onOpenAuth={handleOpenAuth}
           onOpenDashboard={() => navigate('/dashboard')}
+          onSignOut={handleLogout}
         />
         <AuthDialog
           open={authOpen}
@@ -342,18 +321,21 @@ export default function App() {
 
   return (
     <TooltipProvider>
-      <div className="min-h-screen bg-base text-primary">
+      <div className="min-h-screen bg-background text-primary">
         {/* Top bar */}
         <header className="sticky top-0 z-30 border-b border-line bg-card/90 backdrop-blur-md">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
             <button
               type="button"
-              onClick={() => navigate('/')}
-              className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-90 pl-transition"
+              onClick={() => {
+                navigate('/');
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }}
+              className="flex items-center gap-3 min-w-0 text-left hover:opacity-90 pl-transition"
             >
-              <BrandMark />
+              <BrandMark className="h-7 w-7" />
               <div className="min-w-0">
-                <span className="block text-base font-semibold text-primary truncate leading-tight">
+                <span className="block text-[19px] font-semibold tracking-tight text-primary truncate leading-tight">
                   PocketLedger
                 </span>
                 <span className="block text-xs text-muted truncate leading-tight">
@@ -373,15 +355,19 @@ export default function App() {
                   {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                 </button>
               </Tooltip>
-              <Button variant="ghost" size="sm" onClick={handleLogout}>
-                <LogOut className="w-4 h-4" />
-                <span className="hidden sm:inline">Sign out</span>
+              <Button
+                variant="secondary"
+                size="md"
+                className="rounded-full px-5"
+                onClick={handleLogout}
+              >
+                Sign out
               </Button>
             </div>
           </div>
         </header>
 
-        <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-5 space-y-4">
           {loadingData && !dashboard && (
             <div className="space-y-6" aria-busy="true" aria-label="Loading your allowance">
               <div className="flex items-center justify-between">
@@ -443,24 +429,31 @@ export default function App() {
           {/* Active or Past Cycle View */}
           {currentCycle && currentMetrics && (
             <>
-              {/* Overview Context Bar (ezbookkeeping-style period header) */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <h1 className="text-xl font-semibold text-primary tracking-tight">
+              {/* Overview Context Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <h1 className="text-lg font-semibold text-primary tracking-tight">
                     {isViewingPast ? 'Past cycle' : 'Current allowance'}
                   </h1>
-                  <p className="text-xs text-muted tabular-nums mt-0.5">
+                  <p className="text-xs text-muted tabular-nums">
                     {formatDateShort(currentCycle.startDate)} –{' '}
                     {formatDateShort(
                       isViewingPast && currentCycle.endDate
                         ? currentCycle.endDate
                         : currentCycle.nextExpectedDate,
                     )}
-                    {isViewingPast ? ' (read-only)' : ''}
+                    {isViewingPast
+                      ? ' (closed — old records cannot be edited)'
+                      : ''}
                   </p>
+                  {!isViewingPast && pastCycles.length > 0 && (
+                    <p className="text-xs text-muted mt-0.5">
+                      Past cycle expenses are preserved in history; old records cannot be edited or accessed from the active cycle.
+                    </p>
+                  )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   {pastCycles.length > 0 && (
                     <select
                       value={selectedCycleId}
@@ -489,74 +482,30 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Top Bento Row: Hero Balance (7) + 2x2 Metric Widgets (5) */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-                {/* Balance Hero Card */}
-                <section className="lg:col-span-7 pl-card rounded-panel p-5 sm:p-6 flex flex-col justify-between gap-6">
-                  <div className="space-y-5">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="space-y-1.5 min-w-0">
-                        <p className="text-xs font-medium text-secondary">
-                          {currentMetrics.remainingPaise < 0 ? 'Overspent balance' : 'Available balance'}
-                        </p>
-                        <p
-                          className={`text-4xl sm:text-5xl font-semibold tabular-nums tracking-tight leading-none ${
-                            currentMetrics.remainingPaise < 0 ? 'text-danger' : 'text-primary'
-                          }`}
-                        >
-                          {currentMetrics.remainingPaise < 0
-                            ? `Overspent by ${formatPaiseToINR(Math.abs(currentMetrics.remainingPaise))}`
-                            : formatPaiseToINR(currentMetrics.remainingPaise)}
-                        </p>
-                      </div>
-                      <span
-                        className="hidden sm:inline-flex h-10 w-10 items-center justify-center rounded-component bg-subtle text-secondary shrink-0"
-                        aria-hidden="true"
-                      >
-                        <Wallet className="w-4 h-4" />
-                      </span>
-                    </div>
-
-                    {/* Funds vs Spent strip */}
-                    <div className="grid grid-cols-2 gap-4 pt-4 border-t border-line">
-                      <div className="space-y-0.5">
-                        <p className="text-xs text-muted">Total money received</p>
-                        <p className="text-base font-semibold text-primary tabular-nums">
-                          {formatPaiseToINR(currentMetrics.availablePaise)}
-                        </p>
-                      </div>
-                      <div className="space-y-0.5 pl-4 border-l border-line">
-                        <p className="text-xs text-muted">Total spent</p>
-                        <p className="text-base font-semibold text-primary tabular-nums">
-                          {formatPaiseToINR(currentMetrics.spentPaise)}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Spend progress bar */}
-                    <div className="space-y-2">
-                      <Progress
-                        value={progressPct}
-                        indicatorClassName={
-                          currentMetrics.remainingPaise < 0
-                            ? 'bg-danger'
-                            : progressPct >= 85
-                              ? 'bg-warning'
-                              : 'bg-accent'
-                        }
-                      />
-                      <div className="flex items-center justify-between text-xs text-muted tabular-nums">
-                        <span>Started {formatDateShort(currentCycle.startDate)}</span>
-                        <span>{progressPct}% spent</span>
-                      </div>
-                    </div>
+              {/* Top Balance Card — blends seamlessly with theme surface */}
+              <section className="border border-line rounded-panel bg-card p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1 min-w-0">
+                    <p className="text-xs font-medium text-secondary">
+                      {currentMetrics.remainingPaise < 0 ? 'Overspent balance' : 'Available balance'}
+                    </p>
+                    <p
+                      className={`pl-display text-4xl sm:text-5xl font-semibold tabular-nums leading-none ${
+                        currentMetrics.remainingPaise < 0 ? 'text-danger' : 'text-primary'
+                      }`}
+                    >
+                      {currentMetrics.remainingPaise < 0
+                        ? `Overspent by ${formatPaiseToINR(Math.abs(currentMetrics.remainingPaise))}`
+                        : formatPaiseToINR(currentMetrics.remainingPaise)}
+                    </p>
                   </div>
 
-                  {/* Two Primary Actions */}
+                  {/* Two Primary Actions placed cleanly at top-right on desktop */}
                   {!isViewingPast && (
-                    <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5">
+                    <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
                       <Button
-                        className="sm:w-auto w-full"
+                        type="button"
+                        size="sm"
                         onClick={() => {
                           setSpendingDate(today);
                           setSpendingOpen(true);
@@ -566,8 +515,9 @@ export default function App() {
                         Record spending
                       </Button>
                       <Button
+                        type="button"
                         variant="secondary"
-                        className="sm:w-auto w-full"
+                        size="sm"
                         onClick={() => {
                           setEditingReceipt(null);
                           setReceiptOpen(true);
@@ -577,316 +527,194 @@ export default function App() {
                       </Button>
                     </div>
                   )}
-                </section>
+                </div>
 
-                {/* 2x2 Supporting Metric Grid */}
-                <section className="lg:col-span-5 grid grid-cols-2 gap-3">
-                  {/* Today's budget */}
-                  <div className="pl-card rounded-component p-4 flex flex-col justify-between gap-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs text-secondary">Today&apos;s budget</p>
-                      <Wallet className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
-                    </div>
-                    <div className="space-y-0.5">
-                      {!isViewingPast && currentMetrics.expectedStatus !== 'FUTURE' ? (
-                        <p className="text-sm font-medium text-warning leading-snug">
-                          {currentMetrics.expectedStatus === 'TODAY'
-                            ? 'Allowance expected today'
-                            : `Expected ${currentMetrics.daysOverdue}d ago`}
-                        </p>
-                      ) : currentMetrics.todayBudgetPaise === null ? (
-                        <p className="text-2xl font-semibold text-muted">—</p>
-                      ) : (
-                        <>
-                          <p className="text-2xl font-semibold text-primary tabular-nums">
-                            {formatPaiseToINR(currentMetrics.todayBudgetPaise, true)}
-                          </p>
-                          <p
-                            className={`text-xs tabular-nums ${
-                              (currentMetrics.leftTodayPaise ?? 0) < 0 ? 'text-danger' : 'text-muted'
-                            }`}
-                          >
-                            {(currentMetrics.leftTodayPaise ?? 0) < 0
-                              ? `${formatPaiseToINR(Math.abs(currentMetrics.leftTodayPaise ?? 0))} over`
-                              : `${formatPaiseToINR(currentMetrics.leftTodayPaise ?? 0)} left`}
-                            {' (estimate)'}
-                          </p>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Days left */}
-                  <div className="pl-card rounded-component p-4 flex flex-col justify-between gap-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs text-secondary">Days left</p>
-                      <Clock className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
-                    </div>
-                    <div className="space-y-0.5">
-                      <p className="text-2xl font-semibold text-primary tabular-nums">
-                        {isViewingPast
-                          ? `${currentMetrics.totalElapsedDays}d`
-                          : currentMetrics.daysLeft > 0
-                            ? currentMetrics.daysLeft
-                            : 0}
+                {/* Funds vs Spent + Progress */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3.5 items-center border-t border-line">
+                  <div>
+                    <p className="text-xs text-muted">Total received</p>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <p className="text-sm font-semibold text-primary tabular-nums">
+                        {formatPaiseToINR(currentMetrics.availablePaise)}
                       </p>
-                      <p className="text-xs text-muted">
-                        {isViewingPast ? 'Closed cycle' : 'Including today'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Daily average */}
-                  <div className="pl-card rounded-component p-4 flex flex-col justify-between gap-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs text-secondary">Daily average</p>
-                      <BarChart3 className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
-                    </div>
-                    <div className="space-y-0.5">
-                      <p className="text-2xl font-semibold text-primary tabular-nums">
-                        {currentMetrics.averagePerRecordedDayPaise === null
-                          ? '—'
-                          : formatPaiseToINR(currentMetrics.averagePerRecordedDayPaise)}
-                      </p>
-                      <p className="text-xs text-muted tabular-nums">
-                        {currentMetrics.recordedDays} of {currentMetrics.totalElapsedDays} days
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Next expected date */}
-                  <div className="pl-card rounded-component p-4 flex flex-col justify-between gap-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs text-secondary">Next expected</p>
-                      {!isViewingPast ? (
-                        <Tooltip content="Edit cycle dates">
+                      {!isViewingPast && currentReceipts.length > 0 && (
+                        <Tooltip content="Edit money received">
                           <button
                             type="button"
-                            onClick={() => setEditDatesOpen(true)}
-                            aria-label="Edit cycle dates"
-                            className="p-1 -m-1 rounded-control text-muted hover:text-primary hover:bg-subtle pl-transition"
+                            onClick={() => {
+                              setEditingReceipt(currentReceipts[0]);
+                              setReceiptOpen(true);
+                            }}
+                            aria-label="Edit money received"
+                            className="p-1 rounded-control text-muted hover:text-primary hover:bg-subtle pl-transition"
                           >
-                            <Calendar className="w-3.5 h-3.5" />
+                            <Pencil className="w-3 h-3" />
                           </button>
                         </Tooltip>
-                      ) : (
-                        <CalendarClock className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
-                      )}
-                    </div>
-                    <div className="space-y-0.5">
-                      <p className="text-lg sm:text-xl font-semibold text-primary tabular-nums leading-tight">
-                        {formatDateShort(currentCycle.nextExpectedDate)}
-                      </p>
-                      {!isViewingPast && currentMetrics.expectedStatus !== 'FUTURE' ? (
-                        <button
-                          type="button"
-                          onClick={() => setNewCycleOpen(true)}
-                          className="text-xs text-accent hover:underline"
-                        >
-                          Start new cycle
-                        </button>
-                      ) : (
-                        <p className="text-xs text-muted">Allowance date</p>
                       )}
                     </div>
                   </div>
-                </section>
-              </div>
-
-              {/* Bottom Bento Row: Chart (7) + Tabbed Ledger Activity (5) */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-                {/* Daily Spending Chart */}
-                <section className="lg:col-span-7 pl-card rounded-panel p-5 sm:p-6 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 className="text-sm font-semibold text-primary">Daily spending</h2>
-                      <p className="text-xs text-muted tabular-nums mt-0.5">
-                        {formatDateShort(currentCycle.startDate)} –{' '}
-                        {formatDateShort(
-                          isViewingPast && currentCycle.endDate ? currentCycle.endDate : today,
-                        )}
-                      </p>
+                  <div>
+                    <p className="text-xs text-muted">Total spent</p>
+                    <p className="text-sm font-semibold text-primary tabular-nums mt-0.5">
+                      {formatPaiseToINR(currentMetrics.spentPaise)}
+                    </p>
+                  </div>
+                  <div className="col-span-2 space-y-1.5">
+                    <div
+                      className="h-2 w-full rounded-full overflow-hidden bg-subtle"
+                      role="progressbar"
+                      aria-valuenow={progressPct}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-label="Allowance spent progress"
+                    >
+                      <div
+                        className={`h-full rounded-full pl-transition ${
+                          currentMetrics.remainingPaise < 0
+                            ? 'bg-danger'
+                            : progressPct >= 85
+                              ? 'bg-warning'
+                              : 'bg-accent'
+                        }`}
+                        style={{ width: `${progressPct}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-muted tabular-nums">
+                      <span>Started {formatDateShort(currentCycle.startDate)}</span>
+                      <span>{progressPct}% spent</span>
                     </div>
                   </div>
-                  <DailySpendingChart
-                    startDate={currentCycle.startDate}
-                    endDate={isViewingPast && currentCycle.endDate ? currentCycle.endDate : today}
-                    spending={currentSpending}
-                    height={260}
-                  />
-                </section>
+                </div>
+              </section>
 
-                {/* Tabbed Ledger Activity Card */}
-                <section className="lg:col-span-5 pl-card rounded-panel p-5 space-y-4">
-                  <div className="grid grid-cols-2 gap-1 p-1 rounded-control bg-subtle border border-line">
-                    <button
-                      type="button"
-                      onClick={() => setActivityTab('spending')}
-                      className={`h-8 rounded-[4px] text-xs font-medium pl-transition ${
-                        activityTab === 'spending'
-                          ? 'bg-card text-primary'
-                          : 'text-muted hover:text-primary'
-                      }`}
-                    >
-                      Spending ({currentSpending.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActivityTab('receipts')}
-                      className={`h-8 rounded-[4px] text-xs font-medium pl-transition ${
-                        activityTab === 'receipts'
-                          ? 'bg-card text-primary'
-                          : 'text-muted hover:text-primary'
-                      }`}
-                    >
-                      Money in ({currentReceipts.length})
-                    </button>
+              {/* Unified 4-Column Hairline Metrics Strip (no hollow padded boxes) */}
+              <section className="grid grid-cols-2 lg:grid-cols-4 border border-line rounded-panel bg-card divide-y lg:divide-y-0 lg:divide-x divide-line overflow-hidden">
+                {/* Today's budget */}
+                <div className="p-3.5 sm:px-4 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-secondary">Today&apos;s budget</p>
+                    <Wallet className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
                   </div>
-
-                  {activityTab === 'spending' ? (
-                    currentSpending.length === 0 ? (
-                      <div className="py-10 text-center space-y-2">
-                        <p className="text-sm text-secondary">No daily spending recorded yet</p>
-                        {!isViewingPast && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            onClick={() => {
-                              setSpendingDate(today);
-                              setSpendingOpen(true);
-                            }}
-                          >
-                            Record today
-                          </Button>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-line max-h-[300px] overflow-y-auto pr-1">
-                        {currentSpending.map((sp) => (
-                          <div
-                            key={sp.id}
-                            className="h-11 flex items-center justify-between gap-3"
-                          >
-                            <span className="text-xs text-secondary tabular-nums">
-                              {formatDateShort(sp.spendingDate)}
-                            </span>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span
-                                className={`text-sm font-medium tabular-nums mr-1 ${
-                                  sp.amountPaise === 0 ? 'text-muted' : 'text-primary'
-                                }`}
-                              >
-                                {formatPaiseToINR(sp.amountPaise)}
-                              </span>
-                              {!isViewingPast && (
-                                <>
-                                  <Tooltip content="Edit">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setSpendingDate(sp.spendingDate);
-                                        setSpendingOpen(true);
-                                      }}
-                                      aria-label={`Edit spending for ${sp.spendingDate}`}
-                                      className="p-1.5 rounded-control text-muted hover:text-primary hover:bg-subtle pl-transition"
-                                    >
-                                      <Pencil className="w-3.5 h-3.5" />
-                                    </button>
-                                  </Tooltip>
-                                  <Tooltip content="Delete">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setDeleteTarget({
-                                          kind: 'spending',
-                                          date: sp.spendingDate,
-                                          amountPaise: sp.amountPaise,
-                                        })
-                                      }
-                                      aria-label={`Delete spending for ${sp.spendingDate}`}
-                                      className="p-1.5 rounded-control text-muted hover:text-danger hover:bg-[var(--status-danger-soft)] pl-transition"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  </Tooltip>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )
+                  {!isViewingPast && currentMetrics.expectedStatus !== 'FUTURE' ? (
+                    <p className="text-xs font-medium text-warning leading-snug">
+                      {currentMetrics.expectedStatus === 'TODAY'
+                        ? 'Expected today'
+                        : `Expected ${currentMetrics.daysOverdue}d ago`}
+                    </p>
+                  ) : currentMetrics.todayBudgetPaise === null ? (
+                    <p className="text-lg font-semibold text-muted">—</p>
                   ) : (
-                    <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                      {currentCycle.carriedForwardPaise !== 0 && (
-                        <div className="h-10 px-3 rounded-control bg-subtle flex items-center justify-between text-xs">
-                          <span className="text-secondary">Carried forward</span>
-                          <span
-                            className={`font-medium tabular-nums ${
-                              currentCycle.carriedForwardPaise < 0 ? 'text-danger' : 'text-primary'
-                            }`}
-                          >
-                            {formatPaiseToINR(currentCycle.carriedForwardPaise)}
-                          </span>
-                        </div>
-                      )}
-                      <div className="divide-y divide-line">
-                        {currentReceipts.map((rc) => (
-                          <div
-                            key={rc.id}
-                            className="h-11 flex items-center justify-between gap-3"
-                          >
-                            <span className="text-xs text-secondary tabular-nums">
-                              {formatDateShort(rc.receivedDate)}
-                            </span>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="text-sm font-medium text-primary tabular-nums mr-1">
-                                {formatPaiseToINR(rc.amountPaise)}
-                              </span>
-                              {!isViewingPast && (
-                                <>
-                                  <Tooltip content="Edit">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setEditingReceipt(rc);
-                                        setReceiptOpen(true);
-                                      }}
-                                      aria-label="Edit receipt"
-                                      className="p-1.5 rounded-control text-muted hover:text-primary hover:bg-subtle pl-transition"
-                                    >
-                                      <Pencil className="w-3.5 h-3.5" />
-                                    </button>
-                                  </Tooltip>
-                                  {currentReceipts.length > 1 && (
-                                    <Tooltip content="Delete">
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setDeleteTarget({
-                                            kind: 'receipt',
-                                            id: rc.id,
-                                            date: rc.receivedDate,
-                                            amountPaise: rc.amountPaise,
-                                          })
-                                        }
-                                        aria-label="Delete receipt"
-                                        className="p-1.5 rounded-control text-muted hover:text-danger hover:bg-[var(--status-danger-soft)] pl-transition"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
-                                    </Tooltip>
-                                  )}
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                    <div className="flex items-baseline gap-2 flex-wrap">
+                      <p className="text-lg font-semibold text-primary tabular-nums">
+                        {formatPaiseToINR(currentMetrics.todayBudgetPaise, true)}
+                      </p>
+                      <p
+                        className={`text-xs tabular-nums ${
+                          (currentMetrics.leftTodayPaise ?? 0) < 0 ? 'text-danger' : 'text-muted'
+                        }`}
+                      >
+                        {(currentMetrics.leftTodayPaise ?? 0) < 0
+                          ? `${formatPaiseToINR(Math.abs(currentMetrics.leftTodayPaise ?? 0))} over`
+                          : `${formatPaiseToINR(currentMetrics.leftTodayPaise ?? 0)} left`}{' '}
+                        (est.)
+                      </p>
                     </div>
                   )}
-                </section>
-              </div>
+                </div>
+
+                {/* Days left */}
+                <div className="p-3.5 sm:px-4 space-y-1 border-l border-line lg:border-l-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-secondary">Days left</p>
+                    <Clock className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
+                  </div>
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    <p className="text-lg font-semibold text-primary tabular-nums">
+                      {isViewingPast
+                        ? `${currentMetrics.totalElapsedDays}d`
+                        : currentMetrics.daysLeft > 0
+                          ? currentMetrics.daysLeft
+                          : 0}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {isViewingPast ? 'Closed' : 'Including today'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Daily average */}
+                <div className="p-3.5 sm:px-4 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-secondary">Daily average</p>
+                    <BarChart3 className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
+                  </div>
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    <p className="text-lg font-semibold text-primary tabular-nums">
+                      {currentMetrics.averagePerRecordedDayPaise === null
+                        ? '—'
+                        : formatPaiseToINR(currentMetrics.averagePerRecordedDayPaise)}
+                    </p>
+                    <p className="text-xs text-muted tabular-nums">
+                      {currentMetrics.recordedDays} of {currentMetrics.totalElapsedDays}d
+                    </p>
+                  </div>
+                </div>
+
+                {/* Next expected date */}
+                <div className="p-3.5 sm:px-4 space-y-1 border-l border-line lg:border-l-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs text-secondary">Next expected</p>
+                    {!isViewingPast ? (
+                      <Tooltip content="Edit cycle dates">
+                        <button
+                          type="button"
+                          onClick={() => setEditDatesOpen(true)}
+                          aria-label="Edit cycle dates"
+                          className="p-1 -m-1 rounded-control text-muted hover:text-primary hover:bg-subtle pl-transition"
+                        >
+                          <Calendar className="w-3.5 h-3.5" />
+                        </button>
+                      </Tooltip>
+                    ) : (
+                      <CalendarClock className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    <p className="text-base font-semibold text-primary tabular-nums">
+                      {formatDateShort(currentCycle.nextExpectedDate)}
+                    </p>
+                    {!isViewingPast && currentMetrics.expectedStatus !== 'FUTURE' && (
+                      <button
+                        type="button"
+                        onClick={() => setNewCycleOpen(true)}
+                        className="text-xs text-accent hover:underline"
+                      >
+                        Start new cycle
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              {/* Daily Spending Chart (full width, no duplicate side panel) */}
+              <section className="border border-line rounded-panel bg-card p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-primary">Daily spending</h2>
+                  <p className="text-xs text-muted tabular-nums">
+                    {formatDateShort(currentCycle.startDate)} –{' '}
+                    {formatDateShort(
+                      isViewingPast && currentCycle.endDate ? currentCycle.endDate : today,
+                    )}
+                  </p>
+                </div>
+                <DailySpendingChart
+                  startDate={currentCycle.startDate}
+                  endDate={isViewingPast && currentCycle.endDate ? currentCycle.endDate : today}
+                  spending={currentSpending}
+                  height={290}
+                />
+              </section>
             </>
           )}
         </main>
@@ -907,7 +735,7 @@ export default function App() {
               open={receiptOpen}
               onClose={() => setReceiptOpen(false)}
               today={today}
-              cycleStartDate={dashboard.activeCycle.startDate}
+              cycle={dashboard.activeCycle}
               editing={editingReceipt}
               onSaved={loadAll}
             />
@@ -929,19 +757,6 @@ export default function App() {
             />
           </>
         )}
-
-        <ConfirmDialog
-          open={Boolean(deleteTarget)}
-          onClose={() => setDeleteTarget(null)}
-          onConfirm={confirmDelete}
-          title={deleteTarget?.kind === 'spending' ? 'Delete spending record?' : 'Delete receipt?'}
-          description={
-            deleteTarget
-              ? `Remove ${formatPaiseToINR(deleteTarget.amountPaise)} dated ${formatDateShort(deleteTarget.date)}?`
-              : undefined
-          }
-          loading={deleting}
-        />
       </div>
     </TooltipProvider>
   );

@@ -332,23 +332,33 @@ export function createCyclesRouter(db: PrismaClient, clock: Clock) {
         }
 
         const oldStartISO = formatUTCDateToISO(oldCycle.startDate);
-        if (S <= oldStartISO) {
+        if (S < oldStartISO) {
           throw new AppError(
             400,
             'INVALID_DATE',
-            'New allowance date must be after the current cycle start date.',
-            { receivedDate: [`Must be after ${oldStartISO}.`] },
+            'New allowance date cannot be before the current cycle start date.',
+            { receivedDate: [`Must be ${oldStartISO} or later.`] },
           );
         }
 
         const SDate = parseISODateToUTC(S);
-        const oldEndISO = addDaysISO(S, -1);
+        const isSameDayReset = S === oldStartISO;
+        const oldEndISO = isSameDayReset ? oldStartISO : addDaysISO(S, -1);
 
-        // Identify records that stay vs move to the new cycle (dated >= S)
-        const receiptsMoving = oldCycle.receipts.filter((r) => formatUTCDateToISO(r.receivedDate) >= S);
-        const receiptsStaying = oldCycle.receipts.filter((r) => formatUTCDateToISO(r.receivedDate) < S);
-        const spendingMoving = oldCycle.dailySpending.filter((sp) => formatUTCDateToISO(sp.spendingDate) >= S);
-        const spendingStaying = oldCycle.dailySpending.filter((sp) => formatUTCDateToISO(sp.spendingDate) < S);
+        // On same-day reset, preserve all existing records in the closed cycle;
+        // otherwise move records dated S or later into the new cycle.
+        const receiptsMoving = isSameDayReset
+          ? []
+          : oldCycle.receipts.filter((r) => formatUTCDateToISO(r.receivedDate) >= S);
+        const receiptsStaying = isSameDayReset
+          ? oldCycle.receipts
+          : oldCycle.receipts.filter((r) => formatUTCDateToISO(r.receivedDate) < S);
+        const spendingMoving = isSameDayReset
+          ? []
+          : oldCycle.dailySpending.filter((sp) => formatUTCDateToISO(sp.spendingDate) >= S);
+        const spendingStaying = isSameDayReset
+          ? oldCycle.dailySpending
+          : oldCycle.dailySpending.filter((sp) => formatUTCDateToISO(sp.spendingDate) < S);
 
         // Compute old cycle closing balance AFTER moving records >= S
         const stayedAvailable =

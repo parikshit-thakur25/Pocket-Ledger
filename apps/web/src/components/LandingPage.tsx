@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   BarChart3,
   CalendarClock,
+  ChevronDown,
   Clock,
   Moon,
-  PlusCircle,
   Sun,
   Wallet,
 } from 'lucide-react';
@@ -13,92 +13,62 @@ import { DailySpendingChart } from '@/components/DailyChart';
 import {
   AllowanceFlowDiagram,
   CycleTimelineDiagram,
-  HeroLedgerVisual,
-  StepVisual,
+  DailyEntryVisual,
+  HeroImageFrame,
 } from '@/components/LandingDiagrams';
-import { BrandMark, Button, Progress, Tooltip } from '@/components/ui';
+import { BrandMark, Button, Tooltip } from '@/components/ui';
 import { formatDateShort, formatPaiseToINR } from '@/lib/money';
-import type { DailySpending } from '@/lib/types';
+import { getSampleCycle } from '@/lib/sampleCycle';
 
-// Clearly labelled illustrative sample records for the public landing page preview only.
-const SAMPLE_START = '2026-12-01';
-const SAMPLE_END = '2026-12-10';
-const SAMPLE_AVAILABLE_PAISE = 600000; // ₹6,000
-const SAMPLE_DAYS_LEFT = 10;
-const SAMPLE_SPENDING: DailySpending[] = [
-  { id: 's1', cycleId: 'sample', spendingDate: '2026-12-01', amountPaise: 24000, createdAt: '', updatedAt: '' },
-  { id: 's2', cycleId: 'sample', spendingDate: '2026-12-02', amountPaise: 18000, createdAt: '', updatedAt: '' },
-  { id: 's3', cycleId: 'sample', spendingDate: '2026-12-03', amountPaise: 0, createdAt: '', updatedAt: '' },
-  { id: 's4', cycleId: 'sample', spendingDate: '2026-12-04', amountPaise: 32000, createdAt: '', updatedAt: '' },
-  { id: 's6', cycleId: 'sample', spendingDate: '2026-12-06', amountPaise: 21000, createdAt: '', updatedAt: '' },
-  { id: 's7', cycleId: 'sample', spendingDate: '2026-12-07', amountPaise: 29000, createdAt: '', updatedAt: '' },
-  { id: 's8', cycleId: 'sample', spendingDate: '2026-12-08', amountPaise: 15000, createdAt: '', updatedAt: '' },
-  { id: 's9', cycleId: 'sample', spendingDate: '2026-12-09', amountPaise: 21000, createdAt: '', updatedAt: '' },
-  { id: 's10', cycleId: 'sample', spendingDate: '2026-12-10', amountPaise: 20000, createdAt: '', updatedAt: '' },
-];
+// Single shared sample cycle used across every section on the landing page.
+const SAMPLE = getSampleCycle();
 
-const SAMPLE_SPENT_PAISE = SAMPLE_SPENDING.reduce((sum, item) => sum + item.amountPaise, 0);
-const SAMPLE_REMAINING_PAISE = SAMPLE_AVAILABLE_PAISE - SAMPLE_SPENT_PAISE;
-const SAMPLE_SPENT_TODAY_PAISE = 20000;
-const SAMPLE_TODAY_BUDGET_PAISE =
-  Math.floor(Math.max(0, SAMPLE_REMAINING_PAISE + SAMPLE_SPENT_TODAY_PAISE) / SAMPLE_DAYS_LEFT / 100) * 100;
-const SAMPLE_PROGRESS_PCT = Math.round((SAMPLE_SPENT_PAISE / SAMPLE_AVAILABLE_PAISE) * 100);
+function RevealSection({
+  id,
+  ariaLabel,
+  className = '',
+  children,
+}: {
+  id?: string;
+  ariaLabel?: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLElement>(null);
 
-const STEPS: {
-  number: string;
-  title: string;
-  description: string;
-  kind: 'allowance' | 'spending' | 'pace';
-  icon: typeof Wallet;
-}[] = [
-    {
-      number: '01',
-      title: 'Add your allowance',
-      description:
-        'Enter the amount of money you received and the expected date of your next allowance.',
-      kind: 'allowance',
-      icon: Wallet,
-    },
-    {
-      number: '02',
-      title: 'Record daily spending',
-      description:
-        'Enter how much money you spent each day. No categories, item descriptions or complicated expense forms.',
-      kind: 'spending',
-      icon: PlusCircle,
-    },
-    {
-      number: '03',
-      title: 'Make your money last',
-      description:
-        'Automatically see your remaining balance and suggested amount available per day.',
-      kind: 'pace',
-      icon: CalendarClock,
-    },
-  ];
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.classList.add('is-visible');
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.14 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
-const BENEFITS = [
-  {
-    title: 'Know your available balance',
-    description: 'See what is actually left after every daily entry.',
-    icon: Wallet,
-  },
-  {
-    title: 'Plan until your next allowance',
-    description: 'Check how many days remain and an estimated daily pace.',
-    icon: CalendarClock,
-  },
-  {
-    title: 'Record spending in seconds',
-    description: 'Pick the date and enter the day total straight from your phone.',
-    icon: PlusCircle,
-  },
-  {
-    title: 'One simple spending graph',
-    description: 'Spot heavy days, zero-spend days and unrecorded gaps at a glance.',
-    icon: BarChart3,
-  },
-];
+  return (
+    <section
+      ref={ref}
+      id={id}
+      aria-label={ariaLabel}
+      className={`pl-reveal ${className}`}
+    >
+      {children}
+    </section>
+  );
+}
 
 export function LandingPage({
   theme,
@@ -106,398 +76,447 @@ export function LandingPage({
   isAuthenticated,
   onOpenAuth,
   onOpenDashboard,
+  onSignOut,
 }: {
   theme: 'dark' | 'light';
   onToggleTheme: (e?: React.MouseEvent<HTMLButtonElement>) => void;
   isAuthenticated: boolean;
   onOpenAuth: (mode: 'login' | 'register') => void;
   onOpenDashboard: () => void;
+  onSignOut: () => void;
 }) {
+  const [hasScrolled, setHasScrolled] = useState(() =>
+    typeof window !== 'undefined' ? window.scrollY > 24 : false,
+  );
+
+  useEffect(() => {
+    const onScroll = () => setHasScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   return (
-    <div className="min-h-screen bg-base text-primary flex flex-col">
-      {/* Section 1 — Navigation Bar */}
-      <header className="sticky top-0 z-30 border-b border-line bg-card/90 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <a href="#top" className="flex items-center gap-2.5 min-w-0">
-            <BrandMark />
-            <span className="text-base font-semibold text-primary truncate">PocketLedger</span>
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
+      {/* Navigation Bar — exact prepgap-style placement */}
+      <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
+          <a
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className="inline-flex items-center gap-3 min-w-0"
+          >
+            <BrandMark className="h-7 w-7" />
+            <span className="text-[19px] font-semibold tracking-tight text-foreground truncate leading-none">
+              PocketLedger
+            </span>
           </a>
 
           <nav aria-label="Primary" className="flex items-center gap-2 shrink-0">
-            <a
-              href="#how-it-works"
-              className="hidden sm:inline-flex h-9 items-center px-3 rounded-control text-sm text-secondary hover:text-primary hover:bg-subtle pl-transition"
-            >
-              How it works
-            </a>
-            <a
-              href="#preview"
-              className="hidden sm:inline-flex h-9 items-center px-3 rounded-control text-sm text-secondary hover:text-primary hover:bg-subtle pl-transition"
-            >
-              Preview
-            </a>
             <Tooltip content={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
               <button
                 type="button"
                 onClick={onToggleTheme}
                 aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-                className="h-9 w-9 rounded-control flex items-center justify-center text-secondary hover:text-primary hover:bg-subtle pl-transition"
+                className="h-10 w-10 rounded-control flex items-center justify-center text-secondary hover:text-foreground hover:bg-subtle pl-transition"
               >
-                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+                {theme === 'dark' ? (
+                  <Sun className="w-[18px] h-[18px]" />
+                ) : (
+                  <Moon className="w-[18px] h-[18px]" />
+                )}
               </button>
             </Tooltip>
             {isAuthenticated ? (
-              <Button size="sm" onClick={onOpenDashboard}>
-                Open Dashboard
+              <Button
+                variant="secondary"
+                size="md"
+                className="rounded-full px-5"
+                onClick={onSignOut}
+              >
+                Sign out
               </Button>
             ) : (
-              <>
-                <Button variant="ghost" size="sm" onClick={() => onOpenAuth('login')}>
-                  Log In
-                </Button>
-                <Button size="sm" onClick={() => onOpenAuth('register')}>
-                  Get Started
-                </Button>
-              </>
+              <Button
+                variant="secondary"
+                size="md"
+                className="rounded-full px-5"
+                onClick={() => onOpenAuth('login')}
+              >
+                Sign in
+              </Button>
             )}
           </nav>
         </div>
       </header>
 
       <main id="top" className="flex-1">
-        {/* Section 2 — Split Hero with Editorial Ledger Visual */}
-        <section className="relative overflow-x-clip border-b border-line">
-          <div className="pl-hero-grid opacity-45 pointer-events-none absolute inset-0" aria-hidden="true" />
-          <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pt-12 pb-16 sm:pt-20 sm:pb-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+        {/* Scroll Beat 1 — Full-viewport Hero */}
+        <section className="relative max-w-7xl mx-auto px-6 min-h-[calc(100svh-4rem)] py-6 sm:py-8 pb-16 flex flex-col justify-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
             <div className="lg:col-span-6 space-y-6">
               <div className="space-y-4">
-                <h1 className="text-4xl sm:text-5xl font-semibold text-primary tracking-tight leading-[1.08]">
-                  Make your pocket money last
+                <h1 className="pl-statement text-5xl sm:text-[82px] text-foreground">
+                  Make your pocket money last.
                 </h1>
-                <p className="text-base sm:text-lg text-secondary leading-relaxed max-w-xl">
-                  Track your daily spending, know exactly how much money you have left, and plan
-                  your allowance until the next time you receive money.
+                <p className="text-lg sm:text-[22px] text-secondary leading-relaxed max-w-xl">
+                  Track your daily spending, know what is left, and pace your allowance until the
+                  next time money arrives.
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button
                   size="lg"
-                  onClick={isAuthenticated ? onOpenDashboard : () => onOpenAuth('register')}
+                  className="text-[15px] h-12 px-6"
+                  onClick={isAuthenticated ? onOpenDashboard : () => onOpenAuth('login')}
                 >
                   {isAuthenticated ? 'Open Dashboard' : 'Get Started'}
                   <ArrowRight className="w-4 h-4" />
                 </Button>
-                <a
-                  href="#how-it-works"
-                  className="inline-flex h-11 items-center justify-center px-5 rounded-control text-sm font-medium bg-card text-primary border border-line hover:border-line-hover pl-transition"
-                >
-                  See How It Works
-                </a>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-muted border-t border-line">
-                <span>Built for Indian college students</span>
-                <span>INR (₹) &amp; Asia/Kolkata</span>
-                <span>No bank or UPI linking</span>
+                {!isAuthenticated && (
+                  <Button
+                    size="lg"
+                    variant="secondary"
+                    className="text-[16px] h-12 px-6"
+                    onClick={() => onOpenAuth('register')}
+                  >
+                    Create account
+                  </Button>
+                )}
               </div>
             </div>
 
             <div className="lg:col-span-6">
-              <HeroLedgerVisual />
+              <HeroImageFrame />
             </div>
           </div>
-          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            aria-label="Scroll to see how PocketLedger works"
+            aria-hidden={hasScrolled}
+            tabIndex={hasScrolled ? -1 : 0}
+            className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-20 inline-flex items-center gap-1.5 h-9 px-4 rounded-full border border-border bg-card/90 text-xs font-medium text-secondary hover:text-foreground hover:border-line-hover pl-transition ${
+              hasScrolled
+                ? 'opacity-0 pointer-events-none translate-y-2'
+                : 'opacity-100 hover:-translate-y-0.5'
+            }`}
+          >
+            <span>Scroll to explore</span>
+            <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
         </section>
 
-        {/* Section 3 — Visual Calculation & Cycle Diagrams */}
-        <section
-          aria-label="How PocketLedger calculates your allowance"
-          className="border-t border-line bg-card/30 py-16 sm:py-20"
-        >
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
-            <div className="max-w-2xl space-y-2">
-              <h2 className="text-2xl sm:text-3xl font-semibold text-primary tracking-tight">
-                Simple math you can verify
+        {/* Scroll Beat 2 — prepgap-style giant figure + unboxed numbered breakdown */}
+        <RevealSection id="how-it-works" className="py-10 sm:py-14 border-t border-border">
+          <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-end">
+            <div className="lg:col-span-6 space-y-6">
+              <h2 className="pl-display text-4xl sm:text-[52px] text-foreground">
+                What can I spend today?
               </h2>
-              <p className="text-sm sm:text-base text-secondary">
-                No hidden categories or black-box scores. Every figure comes straight from the
-                money you received and the totals you entered.
+              <div className="space-y-3">
+                <p className="pl-figure text-7xl sm:text-[116px] text-foreground tabular-nums">
+                  {SAMPLE.remainingPct}%
+                </p>
+                <p className="text-base sm:text-xl text-secondary leading-relaxed max-w-sm">
+                  of your {formatPaiseToINR(SAMPLE.availablePaise)} allowance is still left, across{' '}
+                  {SAMPLE.daysLeft} remaining days.
+                </p>
+              </div>
+            </div>
+            <div className="lg:col-span-6">
+              <AllowanceFlowDiagram sample={SAMPLE} />
+            </div>
+          </div>
+        </RevealSection>
+
+        {/* Scroll Beat 3 — Giant statement + ONE inverted plate (prepgap Practice beat) */}
+        <RevealSection className="py-10 sm:py-14 border-t border-border">
+          <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            <div className="lg:col-span-6 space-y-4">
+              <h2 className="pl-statement text-5xl sm:text-[72px] text-foreground">
+                One daily total. Zero clutter.
+              </h2>
+              <p className="text-base sm:text-xl text-secondary leading-relaxed max-w-md">
+                Open PocketLedger on your phone, type what you spent today, and press Enter. On ₹0
+                days, tap Spent nothing.
               </p>
             </div>
-
-            <div className="space-y-4">
-              <AllowanceFlowDiagram />
-              <CycleTimelineDiagram />
+            <div className="lg:col-span-6">
+              <DailyEntryVisual sample={SAMPLE} />
             </div>
           </div>
-        </section>
+        </RevealSection>
 
-        {/* Section 4 — Modern Bento Product Preview (mirrors real dashboard) */}
-        <section
+        {/* Scroll Beat 4 — Allowance cycles merged directly onto canvas */}
+        <RevealSection className="py-10 sm:py-14 border-t border-border">
+          <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            <div className="lg:col-span-6 space-y-4">
+              <h2 className="pl-display text-4xl sm:text-[48px] text-foreground">
+                Track every allowance cycle cleanly.
+              </h2>
+              <p className="text-base sm:text-xl text-secondary leading-relaxed max-w-md">
+                Start with what you received and when your next allowance lands. Add extra money
+                mid-cycle or roll over your balance into the next period.
+              </p>
+            </div>
+            <div className="lg:col-span-6">
+              <CycleTimelineDiagram sample={SAMPLE} />
+            </div>
+          </div>
+        </RevealSection>
+
+        {/* Scroll Beat 5 — prepgap-style Privacy & How it stays simple (<dl> facts list) */}
+        <RevealSection className="py-10 sm:py-14 border-t border-border">
+          <div className="max-w-6xl mx-auto px-6 space-y-8">
+            <h2 className="pl-statement text-5xl sm:text-[72px] text-foreground max-w-3xl">
+              Never your bank password.
+            </h2>
+            <dl className="border-t border-line-hover max-w-4xl">
+              <div className="grid grid-cols-1 sm:grid-cols-[220px_minmax(0,1fr)] gap-2 sm:gap-8 py-5 border-b border-border">
+                <dt className="text-sm font-semibold text-foreground">What you enter</dt>
+                <dd className="text-sm sm:text-base text-secondary leading-relaxed">
+                  Only three things: money you received, when your next allowance is expected, and
+                  how much you spent each day.
+                </dd>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-[220px_minmax(0,1fr)] gap-2 sm:gap-8 py-5 border-b border-border">
+                <dt className="text-sm font-semibold text-foreground">No bank or UPI links</dt>
+                <dd className="text-sm sm:text-base text-secondary leading-relaxed">
+                  PocketLedger never connects to your bank, UPI apps, or card statements. Everything
+                  stays private in your account.
+                </dd>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-[220px_minmax(0,1fr)] gap-2 sm:gap-8 py-5 border-b border-border">
+                <dt className="text-sm font-semibold text-foreground">Exact integer paise</dt>
+                <dd className="text-sm sm:text-base text-secondary leading-relaxed">
+                  Every rupee is calculated in integer paise on the server, so balances and daily
+                  estimates never suffer from rounding drift.
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </RevealSection>
+
+        {/* Scroll Beat 5 — Full Workspace Preview */}
+        <RevealSection
           id="preview"
-          aria-label="Product preview"
-          className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20 space-y-4"
+          ariaLabel="Product preview"
+          className="border-t border-border py-10 sm:py-14"
         >
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div className="space-y-1">
-              <h2 className="text-2xl sm:text-3xl font-semibold text-primary tracking-tight">
-                One quiet workspace
+          <div className="max-w-6xl mx-auto px-6 space-y-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <h2 className="pl-display text-3xl sm:text-4xl font-semibold text-foreground">
+                Everything lives on one calm dashboard.
               </h2>
-              <p className="text-sm text-secondary">
-                Everything you need sits on a single page — no sidebar, no clutter.
-              </p>
-            </div>
-            <span className="text-xs text-muted bg-subtle border border-line px-2.5 py-1 rounded-control">
-              Illustrative sample data — not a real account
-            </span>
-          </div>
-
-          <div className="space-y-4">
-            {/* Top Bento Row */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-              <div className="lg:col-span-7 pl-card rounded-panel p-5 sm:p-6 flex flex-col justify-between gap-5">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="space-y-1.5">
-                    <p className="text-xs font-medium text-secondary">Available balance</p>
-                    <p className="text-3xl sm:text-4xl font-semibold tabular-nums tracking-tight text-primary leading-none">
-                      {formatPaiseToINR(SAMPLE_REMAINING_PAISE)}
-                    </p>
-                  </div>
-                  <span
-                    className="hidden sm:inline-flex h-10 w-10 items-center justify-center rounded-component bg-subtle text-secondary shrink-0"
-                    aria-hidden="true"
-                  >
-                    <Wallet className="w-4 h-4" />
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4 pt-4 border-t border-line">
-                  <div>
-                    <p className="text-xs text-muted">Total money received</p>
-                    <p className="text-base font-semibold text-primary tabular-nums">
-                      {formatPaiseToINR(SAMPLE_AVAILABLE_PAISE)}
-                    </p>
-                  </div>
-                  <div className="pl-4 border-l border-line">
-                    <p className="text-xs text-muted">Total spent</p>
-                    <p className="text-base font-semibold text-primary tabular-nums">
-                      {formatPaiseToINR(SAMPLE_SPENT_PAISE)}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <Progress value={SAMPLE_PROGRESS_PCT} label="Sample allowance spent progress" />
-                  <div className="flex items-center justify-between text-xs text-muted tabular-nums">
-                    <span>Started {formatDateShort(SAMPLE_START)}</span>
-                    <span>{SAMPLE_PROGRESS_PCT}% spent</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="lg:col-span-5 grid grid-cols-2 gap-3">
-                <div className="pl-card rounded-component p-4 flex flex-col justify-between gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-secondary">Today&apos;s budget</p>
-                    <Wallet className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-2xl font-semibold text-primary tabular-nums">
-                      {formatPaiseToINR(SAMPLE_TODAY_BUDGET_PAISE, true)}
-                    </p>
-                    <p className="text-xs text-muted">Estimate only</p>
-                  </div>
-                </div>
-
-                <div className="pl-card rounded-component p-4 flex flex-col justify-between gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-secondary">Days left</p>
-                    <Clock className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-2xl font-semibold text-primary tabular-nums">
-                      {SAMPLE_DAYS_LEFT}
-                    </p>
-                    <p className="text-xs text-muted">Including today</p>
-                  </div>
-                </div>
-
-                <div className="pl-card rounded-component p-4 flex flex-col justify-between gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-secondary">Daily average</p>
-                    <BarChart3 className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-2xl font-semibold text-primary tabular-nums">
-                      {formatPaiseToINR(Math.round(SAMPLE_SPENT_PAISE / SAMPLE_SPENDING.length))}
-                    </p>
-                    <p className="text-xs text-muted tabular-nums">
-                      {SAMPLE_SPENDING.length} of 10 days
-                    </p>
-                  </div>
-                </div>
-
-                <div className="pl-card rounded-component p-4 flex flex-col justify-between gap-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs text-secondary">Next expected</p>
-                    <CalendarClock className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <p className="text-lg sm:text-xl font-semibold text-primary tabular-nums leading-tight">
-                      20 Dec 2026
-                    </p>
-                    <p className="text-xs text-muted">Allowance date</p>
-                  </div>
-                </div>
-              </div>
+              <span className="text-xs font-mono text-muted-foreground">
+                Illustrative sample data — not a real account
+              </span>
             </div>
 
-            {/* Bottom Bento Row */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-              <div className="lg:col-span-7 pl-card rounded-panel p-5 sm:p-6 space-y-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-semibold text-primary">Daily spending</p>
-                    <p className="text-xs text-muted tabular-nums mt-0.5">1 Dec – 10 Dec 2026</p>
-                  </div>
-                </div>
-                <DailySpendingChart
-                  startDate={SAMPLE_START}
-                  endDate={SAMPLE_END}
-                  spending={SAMPLE_SPENDING}
-                  height={224}
-                />
-              </div>
-
-              <div className="lg:col-span-5 pl-card rounded-panel p-5 space-y-3">
-                <p className="text-xs font-medium text-secondary">Recent daily entries</p>
-                <div className="divide-y divide-line">
-                  {SAMPLE_SPENDING.slice(-6)
-                    .reverse()
-                    .map((item) => (
-                      <div key={item.id} className="h-10 flex items-center justify-between text-xs">
-                        <span className="text-secondary tabular-nums">
-                          {formatDateShort(item.spendingDate)}
-                        </span>
-                        <span
-                          className={`text-sm font-medium tabular-nums ${item.amountPaise === 0 ? 'text-muted' : 'text-primary'
-                            }`}
-                        >
-                          {formatPaiseToINR(item.amountPaise)}
-                        </span>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Section 5 — How It Works (with mini visual diagrams) */}
-        <section id="how-it-works" className="border-t border-line bg-card/40 py-16 sm:py-20">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
-            <div className="max-w-xl space-y-2">
-              <h2 className="text-2xl sm:text-3xl font-semibold text-primary tracking-tight">
-                How it works
-              </h2>
-              <p className="text-sm sm:text-base text-secondary">
-                Three steps. Built for students living on a periodic allowance.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {STEPS.map((step) => {
-                const Icon = step.icon;
-                return (
-                  <div
-                    key={step.number}
-                    className="pl-card rounded-panel p-5 flex flex-col justify-between gap-5"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex h-9 w-9 items-center justify-center rounded-control bg-subtle border border-line text-accent">
-                          <Icon className="w-4 h-4" />
-                        </span>
-                        <span className="text-xs font-medium text-muted tabular-nums">
-                          {step.number}
-                        </span>
-                      </div>
-                      <h3 className="text-base font-semibold text-primary">{step.title}</h3>
-                      <p className="text-sm text-secondary leading-relaxed">{step.description}</p>
+            <div className="space-y-8 border-t border-border pt-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                <div className="lg:col-span-7 space-y-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium text-secondary">
+                        Available balance
+                      </p>
+                      <p className="pl-display text-3xl sm:text-4xl font-semibold text-foreground tabular-nums leading-none">
+                        {formatPaiseToINR(SAMPLE.remainingPaise)}
+                      </p>
                     </div>
-                    <StepVisual step={step.kind} />
+                    <Wallet className="hidden sm:block w-5 h-5 text-secondary shrink-0" aria-hidden="true" />
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
 
-        {/* Section 6 — Core Benefits */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {BENEFITS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div key={item.title} className="pl-card rounded-component p-5 space-y-2.5">
-                  <Icon className="w-4 h-4 text-accent" aria-hidden="true" />
-                  <h3 className="text-sm font-semibold text-primary">{item.title}</h3>
-                  <p className="text-xs text-secondary leading-relaxed">{item.description}</p>
+                  <div className="grid grid-cols-2 gap-4 pt-4 border-t border-border">
+                    <div>
+                      <p className="text-xs text-muted-foreground">Total money received</p>
+                      <p className="text-sm sm:text-base font-semibold text-foreground tabular-nums mt-0.5">
+                        {formatPaiseToINR(SAMPLE.availablePaise)}
+                      </p>
+                    </div>
+                    <div className="pl-4 border-l border-border">
+                      <p className="text-xs text-muted-foreground">Total spent</p>
+                      <p className="text-sm sm:text-base font-semibold text-foreground tabular-nums mt-0.5">
+                        {formatPaiseToINR(SAMPLE.spentPaise)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="h-2 w-full rounded-full overflow-hidden bg-subtle">
+                      <div
+                        className="h-full rounded-full bg-accent pl-transition"
+                        style={{ width: `${SAMPLE.spentPct}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
+                      <span>Started {formatDateShort(SAMPLE.startDate)}</span>
+                      <span>{SAMPLE.spentPct}% spent</span>
+                    </div>
+                  </div>
                 </div>
-              );
-            })}
-          </div>
-        </section>
 
-        {/* Section 7 — Final CTA */}
-        <section className="border-t border-line py-14 sm:py-16">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-            <div className="space-y-1.5">
-              <h2 className="text-2xl font-semibold text-primary tracking-tight">
-                Less tracking. Better planning.
-              </h2>
-              <p className="text-sm text-secondary">
-                A simpler way to manage your student allowance.
-              </p>
+                <div className="lg:col-span-5 grid grid-cols-2 border-t border-b border-border divide-x divide-y divide-border">
+                  <div className="p-4 flex flex-col justify-center gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-secondary">Today&apos;s budget</p>
+                      <Wallet className="w-4 h-4 text-accent" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <p className="text-xl font-semibold text-foreground tabular-nums leading-tight">
+                        {formatPaiseToINR(SAMPLE.todayBudgetPaise, true)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">Estimate only</p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 flex flex-col justify-center gap-1.5 border-t-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-secondary">Days left</p>
+                      <Clock className="w-4 h-4 text-secondary" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <p className="text-xl font-semibold text-foreground tabular-nums leading-tight">
+                        {SAMPLE.daysLeft}
+                      </p>
+                      <p className="text-xs text-muted-foreground">Including today</p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 flex flex-col justify-center gap-1.5 border-l-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-secondary">Daily average</p>
+                      <BarChart3 className="w-4 h-4 text-secondary" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <p className="text-xl font-semibold text-foreground tabular-nums leading-tight">
+                        {formatPaiseToINR(SAMPLE.averagePaise)}
+                      </p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        {SAMPLE.dailySpending.length} of 10 days
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="p-4 flex flex-col justify-center gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs text-secondary">Next expected</p>
+                      <CalendarClock className="w-4 h-4 text-secondary" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <p className="text-base sm:text-lg font-semibold text-foreground tabular-nums leading-tight">
+                        {formatDateShort(SAMPLE.nextExpectedDate)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">Allowance date</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start pt-6 border-t border-border">
+                <div className="lg:col-span-7 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-foreground">Daily spending</p>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {formatDateShort(SAMPLE.startDate)} – {formatDateShort(SAMPLE.today)}
+                    </p>
+                  </div>
+                  <DailySpendingChart
+                    startDate={SAMPLE.startDate}
+                    endDate={SAMPLE.today}
+                    spending={SAMPLE.dailySpending}
+                    height={216}
+                  />
+                </div>
+
+                <div className="lg:col-span-5 space-y-2.5">
+                  <p className="text-xs font-semibold text-secondary">Recent daily entries</p>
+                  <div className="divide-y divide-border border-t border-b border-border">
+                    {SAMPLE.dailySpending.slice(-6)
+                      .reverse()
+                      .map((item) => (
+                        <div key={item.id} className="h-9 flex items-center justify-between text-xs">
+                          <span className="text-secondary tabular-nums">
+                            {formatDateShort(item.spendingDate)}
+                          </span>
+                          <span
+                            className={`text-sm font-semibold tabular-nums ${
+                              item.amountPaise === 0 ? 'text-muted-foreground' : 'text-foreground'
+                            }`}
+                          >
+                            {formatPaiseToINR(item.amountPaise)}
+                          </span>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              </div>
             </div>
-            <Button
-              size="lg"
-              onClick={isAuthenticated ? onOpenDashboard : () => onOpenAuth('register')}
-              className="w-full sm:w-auto"
-            >
-              {isAuthenticated ? 'Open Dashboard' : 'Get Started'}
-              <ArrowRight className="w-4 h-4" />
-            </Button>
+          </div>
+        </RevealSection>
+
+        {/* Final Section + Footer (prepgap-style single-row footer) */}
+        <section className="border-t border-border py-10 sm:py-12">
+          <div className="max-w-6xl mx-auto px-6 space-y-1.5">
+            <h2 className="pl-display text-3xl font-semibold text-foreground">
+              Less tracking. Better planning.
+            </h2>
+            <p className="text-sm text-secondary">
+              A simpler way to manage your student allowance.
+            </p>
           </div>
         </section>
       </main>
 
-      {/* Section 8 — Footer */}
-      <footer className="border-t border-line bg-card/60">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-muted">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-primary font-semibold">
-              <BrandMark className="h-6 w-6" />
-              <span>PocketLedger</span>
-            </div>
-            <p>
-              Student Allowance Management System. Private account storage only — no bank or UPI
-              connections.
-            </p>
+      <footer className="border-t border-border py-6 text-xs text-muted-foreground">
+        <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 md:grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 md:gap-6">
+          <div className="inline-flex items-center gap-2 text-secondary font-semibold">
+            <BrandMark className="h-4 w-4" />
+            <span>PocketLedger</span>
           </div>
-
-          <div className="flex flex-wrap items-center gap-4 shrink-0">
-            <a
-              href="https://github.com/parikshit-thakur25/Pocket-Ledger"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-primary pl-transition"
-            >
-              GitHub
+          <p>
+            Free for Indian college students managing periodic allowances. Private account storage
+            only — no bank or UPI connections.
+          </p>
+          <div className="flex items-center gap-4 shrink-0 text-secondary">
+            {isAuthenticated ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenDashboard}
+                  className="underline underline-offset-4 hover:text-foreground pl-transition"
+                >
+                  Open Dashboard
+                </button>
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="underline underline-offset-4 hover:text-foreground pl-transition"
+                >
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onOpenAuth('login')}
+                className="underline underline-offset-4 hover:text-foreground pl-transition"
+              >
+                Sign in
+              </button>
+            )}
+            <a href="#top" className="underline underline-offset-4 hover:text-foreground pl-transition">
+              Back to top
             </a>
-            <span>© {new Date().getFullYear()} PocketLedger</span>
           </div>
         </div>
       </footer>
