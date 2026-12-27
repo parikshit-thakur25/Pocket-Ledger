@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   BarChart3,
@@ -52,8 +52,8 @@ export default function App() {
     return saved === 'light' ? 'light' : 'dark';
   });
 
-  const [route, setRoute] = useState<AppRoute>(() => normalizeRoute(window.location.pathname));
-  const [authOpen, setAuthOpen] = useState(false);
+  const [route, setRoute] = useState<AppRoute>('/');
+  const [authOpen, setAuthOpen] = useState(true);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
 
   const [user, setUser] = useState<User | null>(null);
@@ -98,6 +98,9 @@ export default function App() {
   useEffect(() => {
     if ('scrollRestoration' in window.history) {
       window.history.scrollRestoration = 'manual';
+    }
+    if (window.location.pathname !== '/') {
+      window.history.replaceState({}, '', '/');
     }
     window.scrollTo(0, 0);
     const onPopState = () => setRoute(normalizeRoute(window.location.pathname));
@@ -159,20 +162,14 @@ export default function App() {
       .finally(() => setAuthChecked(true));
   }, []);
 
-  const initialRedirectDoneRef = useRef(false);
-
-  // Protect /dashboard; on initial load/refresh, send authenticated users straight to /dashboard
+  // Protect /dashboard: unauthenticated users stay on / with Sign In open;
+  // on initial load/refresh users always land on / (Sign In) and only reach / after logo click
   useEffect(() => {
     if (!authChecked) return;
     if (route === '/dashboard' && !user) {
       navigate('/', true);
       setAuthMode('login');
       setAuthOpen(true);
-    } else if (!initialRedirectDoneRef.current) {
-      initialRedirectDoneRef.current = true;
-      if (route === '/' && user) {
-        navigate('/dashboard', true);
-      }
     }
   }, [authChecked, route, user, navigate]);
 
