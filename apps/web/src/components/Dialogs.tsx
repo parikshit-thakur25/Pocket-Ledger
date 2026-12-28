@@ -28,14 +28,27 @@ export function AuthDialog({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [slowSubmit, setSlowSubmit] = useState(false);
 
   useEffect(() => {
     if (open) {
       setMode(initialMode);
       setConfirmPassword('');
       setError(null);
+      setSlowSubmit(false);
+      // Pre-warm the backend while the user types so Render cold starts don't stall login
+      fetch('/api/health', { credentials: 'same-origin' }).catch(() => {});
     }
   }, [open, initialMode]);
+
+  useEffect(() => {
+    if (!submitting) {
+      setSlowSubmit(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowSubmit(true), 3000);
+    return () => clearTimeout(timer);
+  }, [submitting]);
 
   const passwordsMismatch =
     mode === 'register' && confirmPassword.length > 0 && password !== confirmPassword;
@@ -57,10 +70,11 @@ export function AuthDialog({
 
     setSubmitting(true);
     try {
+      const cleanEmail = email.trim();
       const res =
         mode === 'login'
-          ? await api.post<{ user: User }>('/api/auth/login', { email, password })
-          : await api.post<{ user: User }>('/api/auth/register', { name, email, password });
+          ? await api.post<{ user: User }>('/api/auth/login', { email: cleanEmail, password })
+          : await api.post<{ user: User }>('/api/auth/register', { name: name.trim(), email: cleanEmail, password });
       onAuthenticated(res.user);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to sign in. Please try again.');
@@ -171,7 +185,13 @@ export function AuthDialog({
           )}
 
           <Button type="submit" size="lg" className="w-full h-11 text-[15px] font-semibold" disabled={submitting || passwordsMismatch}>
-            {submitting ? 'Please wait...' : mode === 'login' ? 'Sign in' : 'Create account'}
+            {submitting
+              ? slowSubmit
+                ? 'Waking server, please wait...'
+                : 'Please wait...'
+              : mode === 'login'
+                ? 'Sign in'
+                : 'Create account'}
           </Button>
         </form>
 
