@@ -77,6 +77,7 @@ export function LandingPage({
   onOpenAuth,
   onOpenDashboard,
   onSignOut,
+  signingOut = false,
 }: {
   theme: 'dark' | 'light';
   onToggleTheme: (e?: React.MouseEvent<HTMLButtonElement>) => void;
@@ -84,6 +85,7 @@ export function LandingPage({
   onOpenAuth: (mode: 'login' | 'register') => void;
   onOpenDashboard: () => void;
   onSignOut: () => void;
+  signingOut?: boolean;
 }) {
   const [hasScrolled, setHasScrolled] = useState(() =>
     typeof window !== 'undefined' ? window.scrollY > 24 : false,
@@ -136,8 +138,9 @@ export function LandingPage({
                 size="md"
                 className="rounded-full px-5"
                 onClick={onSignOut}
+                disabled={signingOut}
               >
-                Sign out
+                {signingOut ? 'Signing out...' : 'Sign out'}
               </Button>
             ) : (
               <Button
@@ -500,9 +503,10 @@ export function LandingPage({
                 <button
                   type="button"
                   onClick={onSignOut}
-                  className="underline underline-offset-4 hover:text-foreground pl-transition"
+                  disabled={signingOut}
+                  className="underline underline-offset-4 hover:text-foreground pl-transition disabled:opacity-50"
                 >
-                  Sign out
+                  {signingOut ? 'Signing out...' : 'Sign out'}
                 </button>
               </>
             ) : (

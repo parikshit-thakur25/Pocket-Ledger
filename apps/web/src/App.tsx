@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   BarChart3,
@@ -52,8 +52,8 @@ export default function App() {
     return saved === 'light' ? 'light' : 'dark';
   });
 
-  const [route, setRoute] = useState<AppRoute>('/');
-  const [authOpen, setAuthOpen] = useState(true);
+  const [route, setRoute] = useState<AppRoute>(() => normalizeRoute(window.location.pathname));
+  const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
 
   const [user, setUser] = useState<User | null>(null);
@@ -71,6 +71,7 @@ export default function App() {
   } | null>(null);
 
   const [loadingData, setLoadingData] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
@@ -98,9 +99,6 @@ export default function App() {
   useEffect(() => {
     if ('scrollRestoration' in window.history) {
       window.history.scrollRestoration = 'manual';
-    }
-    if (window.location.pathname !== '/') {
-      window.history.replaceState({}, '', '/');
     }
     window.scrollTo(0, 0);
     const onPopState = () => setRoute(normalizeRoute(window.location.pathname));
@@ -162,19 +160,26 @@ export default function App() {
       .finally(() => setAuthChecked(true));
   }, []);
 
-  // Protect /dashboard: unauthenticated users stay on / with Sign In open;
-  // on initial load/refresh users always land on / (Sign In) and only reach / after logo click
+  const initialRedirectDoneRef = useRef(false);
+
+  // Protect /dashboard; on initial load/refresh, send authenticated users straight to /dashboard
   useEffect(() => {
     if (!authChecked) return;
     if (route === '/dashboard' && !user) {
       navigate('/', true);
       setAuthMode('login');
       setAuthOpen(true);
+    } else if (!initialRedirectDoneRef.current) {
+      initialRedirectDoneRef.current = true;
+      if (route === '/' && user) {
+        navigate('/dashboard', true);
+      }
     }
   }, [authChecked, route, user, navigate]);
 
   useEffect(() => {
     if (user) {
+      setAuthOpen(false);
       loadAll();
     }
   }, [user, loadAll]);
@@ -206,15 +211,28 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
     try {
       await api.post('/api/auth/logout');
+    } catch {
+      // Clear local session state even if the network/server is unreachable
     } finally {
+      setSpendingOpen(false);
+      setReceiptOpen(false);
+      setEditDatesOpen(false);
+      setNewCycleOpen(false);
       setUser(null);
       setDashboard(null);
       setPastCycles([]);
+      setSelectedCycleId('active');
       setViewedPast(null);
+      setLoadError(null);
+      setActionError(null);
       setSessionNotice(null);
+      setLoggingOut(false);
       navigate('/', true);
+      window.scrollTo({ top: 0, behavior: 'auto' });
     }
   };
 
@@ -269,6 +287,22 @@ export default function App() {
       });
   };
 
+  if (route === '/dashboard' && !authChecked) {
+    return (
+      <div className="min-h-screen bg-background text-primary flex items-center justify-center px-6">
+        <div className="w-full max-w-sm space-y-4 text-center">
+          <BrandMark className="h-8 w-8 mx-auto" />
+          <p className="text-sm font-medium text-primary">Checking your session...</p>
+          {slowLoad && (
+            <p className="text-xs text-secondary">
+              Waking the server, this can take about a minute on first load...
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   const showLanding = route === '/' || !user;
 
   if (showLanding) {
@@ -286,9 +320,10 @@ export default function App() {
           onOpenAuth={handleOpenAuth}
           onOpenDashboard={() => navigate('/dashboard')}
           onSignOut={handleLogout}
+          signingOut={loggingOut}
         />
         <AuthDialog
-          open={authOpen}
+          open={authOpen && !user}
           onClose={() => setAuthOpen(false)}
           initialMode={authMode}
           onAuthenticated={(u) => {
@@ -357,8 +392,9 @@ export default function App() {
                 size="md"
                 className="rounded-full px-5"
                 onClick={handleLogout}
+                disabled={loggingOut}
               >
-                Sign out
+                {loggingOut ? 'Signing out...' : 'Sign out'}
               </Button>
             </div>
           </div>

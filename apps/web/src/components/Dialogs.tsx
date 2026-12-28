@@ -38,6 +38,11 @@ export function AuthDialog({
       setSlowSubmit(false);
       // Pre-warm the backend while the user types so Render cold starts don't stall login
       fetch('/api/health', { credentials: 'same-origin' }).catch(() => {});
+    } else {
+      setPassword('');
+      setConfirmPassword('');
+      setError(null);
+      setSlowSubmit(false);
     }
   }, [open, initialMode]);
 
@@ -75,6 +80,8 @@ export function AuthDialog({
         mode === 'login'
           ? await api.post<{ user: User }>('/api/auth/login', { email: cleanEmail, password })
           : await api.post<{ user: User }>('/api/auth/register', { name: name.trim(), email: cleanEmail, password });
+      setPassword('');
+      setConfirmPassword('');
       onAuthenticated(res.user);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to sign in. Please try again.');

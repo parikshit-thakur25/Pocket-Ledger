@@ -108,7 +108,12 @@ export function createAuthRouter(db: PrismaClient, clock: Clock, enableRateLimit
       if (rawToken && typeof rawToken === 'string') {
         await db.session.deleteMany({ where: { tokenHash: hashSessionToken(rawToken) } });
       }
-      res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+      res.clearCookie(SESSION_COOKIE_NAME, {
+        httpOnly: true,
+        secure: isProd,
+        sameSite: 'lax',
+        path: '/',
+      });
       res.status(204).send();
     }),
   );
