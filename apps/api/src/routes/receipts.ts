@@ -13,6 +13,7 @@ import { AppError, asyncHandler } from '../middleware/errors.js';
 import { makeRequireAuth, noStore } from '../middleware/auth.js';
 
 const isoDateSchema = z.string().refine(isValidISODate, 'Enter a valid date (YYYY-MM-DD).');
+const uuidSchema = z.string().uuid();
 
 const createReceiptSchema = z.object({
   amountPaise: z
@@ -112,6 +113,9 @@ export function createReceiptsRouter(db: PrismaClient, clock: Clock) {
   router.patch(
     '/:id',
     asyncHandler(async (req, res) => {
+      if (!uuidSchema.safeParse(req.params.id).success) {
+        throw new AppError(404, 'NOT_FOUND', 'Receipt not found.');
+      }
       const data = patchReceiptSchema.parse(req.body);
       const userId = req.auth!.id;
       const today = getTodayISTString(clock);
@@ -191,6 +195,9 @@ export function createReceiptsRouter(db: PrismaClient, clock: Clock) {
   router.delete(
     '/:id',
     asyncHandler(async (req, res) => {
+      if (!uuidSchema.safeParse(req.params.id).success) {
+        throw new AppError(404, 'NOT_FOUND', 'Receipt not found.');
+      }
       const userId = req.auth!.id;
 
       await db.$transaction(async (tx) => {

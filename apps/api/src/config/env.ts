@@ -21,7 +21,7 @@ if (!parsed.success) {
 
 export const env = {
   ...parsed.data,
-  TRUST_PROXY: parsed.data.TRUST_PROXY ?? (parsed.data.NODE_ENV === 'production' ? 1 : 0),
+  TRUST_PROXY: parsed.data.TRUST_PROXY ?? (parsed.data.NODE_ENV === 'production' ? 2 : 0),
 };
 export const isProd = env.NODE_ENV === 'production';
 export const SESSION_COOKIE_NAME = 'pl_session';

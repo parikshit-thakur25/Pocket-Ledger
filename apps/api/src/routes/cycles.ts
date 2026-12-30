@@ -15,6 +15,7 @@ import { makeRequireAuth, noStore } from '../middleware/auth.js';
 import { serializeCycle } from './dashboard.js';
 
 const isoDateSchema = z.string().refine(isValidISODate, 'Enter a valid date (YYYY-MM-DD).');
+const uuidSchema = z.string().uuid();
 
 const createFirstCycleSchema = z.object({
   amountPaise: z
@@ -102,6 +103,9 @@ export function createCyclesRouter(db: PrismaClient, clock: Clock) {
   router.get(
     '/:id',
     asyncHandler(async (req, res) => {
+      if (!uuidSchema.safeParse(req.params.id).success) {
+        throw new AppError(404, 'NOT_FOUND', 'Cycle not found.');
+      }
       const cycle = await db.cycle.findUnique({
         where: { id: req.params.id },
         include: {
@@ -210,12 +214,15 @@ export function createCyclesRouter(db: PrismaClient, clock: Clock) {
   router.patch(
     '/:id',
     asyncHandler(async (req, res) => {
+      if (!uuidSchema.safeParse(req.params.id).success) {
+        throw new AppError(404, 'NOT_FOUND', 'Cycle not found.');
+      }
       const data = patchCycleSchema.parse(req.body);
       const userId = req.auth!.id;
       const today = getTodayISTString(clock);
 
       const updated = await db.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT id FROM cycles WHERE id = ${req.params.id} FOR UPDATE`;
+        await tx.$executeRaw`SELECT id FROM cycles WHERE id = ${req.params.id} AND user_id = ${userId} FOR UPDATE`;
         const cycle = await tx.cycle.findUnique({
           where: { id: req.params.id },
           include: { receipts: true, dailySpending: true },
@@ -301,6 +308,9 @@ export function createCyclesRouter(db: PrismaClient, clock: Clock) {
   router.post(
     '/:id/close',
     asyncHandler(async (req, res) => {
+      if (!uuidSchema.safeParse(req.params.id).success) {
+        throw new AppError(404, 'NOT_FOUND', 'Cycle not found.');
+      }
       const data = closeCycleSchema.parse(req.body);
       const userId = req.auth!.id;
       const today = getTodayISTString(clock);
@@ -318,7 +328,7 @@ export function createCyclesRouter(db: PrismaClient, clock: Clock) {
       }
 
       const result = await db.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT id FROM cycles WHERE id = ${req.params.id} FOR UPDATE`;
+        await tx.$executeRaw`SELECT id FROM cycles WHERE id = ${req.params.id} AND user_id = ${userId} FOR UPDATE`;
         const oldCycle = await tx.cycle.findUnique({
           where: { id: req.params.id },
           include: { receipts: true, dailySpending: true },

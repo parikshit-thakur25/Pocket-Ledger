@@ -2,7 +2,13 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { PrismaClient } from '@prisma/client';
 import { SESSION_COOKIE_NAME, SESSION_TTL_DAYS, isProd } from '../config/env.js';
-import { generateSessionToken, hashPassword, hashSessionToken, verifyPassword } from '../lib/crypto.js';
+import {
+  DUMMY_PASSWORD_HASH,
+  generateSessionToken,
+  hashPassword,
+  hashSessionToken,
+  verifyPassword,
+} from '../lib/crypto.js';
 import type { Clock } from '../lib/clock.js';
 import { AppError, asyncHandler } from '../middleware/errors.js';
 import { makeRequireAuth, noStore } from '../middleware/auth.js';
@@ -16,7 +22,7 @@ const registerSchema = z.object({
 
 const loginSchema = z.object({
   email: z.string().trim().email('Enter a valid email address.').toLowerCase(),
-  password: z.string().min(1, 'Password is required.'),
+  password: z.string().min(1, 'Password is required.').max(128, 'Password is too long.'),
 });
 
 function setCookie(res: import('express').Response, rawToken: string, expiresAt: Date) {
@@ -76,7 +82,11 @@ export function createAuthRouter(db: PrismaClient, clock: Clock, enableRateLimit
     asyncHandler(async (req, res) => {
       const data = loginSchema.parse(req.body);
       const user = await db.user.findUnique({ where: { email: data.email } });
-      if (!user || !(await verifyPassword(data.password, user.passwordHash))) {
+      const passwordValid = await verifyPassword(
+        data.password,
+        user ? user.passwordHash : DUMMY_PASSWORD_HASH,
+      );
+      if (!user || !passwordValid) {
         throw new AppError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
       }
 

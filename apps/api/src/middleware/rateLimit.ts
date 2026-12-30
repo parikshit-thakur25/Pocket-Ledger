@@ -3,7 +3,8 @@ import rateLimit from 'express-rate-limit';
 export function makeAuthRateLimiter(enabled: boolean) {
   return rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 30,
+    max: 15,
+    skipSuccessfulRequests: true,
     skip: () => !enabled,
     standardHeaders: true,
     legacyHeaders: false,

@@ -8,6 +8,10 @@ const ARGON2_OPTIONS = {
   parallelism: 1,
 };
 
+// Pre-computed Argon2id hash used to keep login timing uniform when an email is not found.
+export const DUMMY_PASSWORD_HASH =
+  '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQxMjM0NTY3OA$7W7xQ9v5n0bG0lJ4yP3bH6o0mK9jL2qR8sT1uV4wX5Y';
+
 export async function hashPassword(password: string): Promise<string> {
   return hash(password, ARGON2_OPTIONS);
 }

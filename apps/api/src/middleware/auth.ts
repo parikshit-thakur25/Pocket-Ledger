@@ -44,6 +44,9 @@ export function makeRequireAuth(db: PrismaClient, clock: Clock) {
       });
 
       if (!session || session.expiresAt <= clock()) {
+        if (session) {
+          await db.session.delete({ where: { id: session.id } }).catch(() => {});
+        }
         return next(new AppError(401, 'SESSION_EXPIRED', 'Your session has expired. Please sign in again.'));
       }
 
