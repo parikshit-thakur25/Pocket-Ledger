@@ -11,3 +11,5 @@ apps/*/.env.local
 .DS_Store
 .vscode/
 .idea/
+TRACKER.md
+.agents/rules/tracker.md
